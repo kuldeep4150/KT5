@@ -45,6 +45,36 @@ off, prices are stale and nothing trades.
 Free plans don't fit: free Render services sleep when idle and have no background workers; free Supabase projects
 pause after a week of inactivity and have no automatic backups.
 
+## Free plan (demo only)
+
+Render's free plan (read 2026-11-29, [limits](https://render.com/docs/free)) has web services and Key Value, but **no
+background workers** and no shell. So only the website runs on Render, and one Windows PC runs everything else:
+
+| Where | What |
+|---|---|
+| Render, free | website and API, Key Value |
+| Supabase | database |
+| Your PC, always on | MT5, price gateway, trigger, risk, maintenance |
+
+1. Database: double-click `Setup database.cmd`. It asks for the database password and needs `infra/owner.env`
+   (section 3: copy the example and fill in the project reference and pooler host).
+2. Render: New -> Blueprint -> this repository, with **Blueprint path** `render-free.yaml`. For `KT5_DATABASE_URL`,
+   double-click `Copy database address.cmd` and paste.
+3. Allow your PC's public address (`x.x.x.x/32`) in **both** places: Render -> `kt5-redis` -> Info -> Networking, and
+   `ipAllowList` in `render-free.yaml`. A blueprint sync restores the file's list. A home connection's address can
+   change; update both when it does.
+4. Double-click `Create KT5 admin.cmd`.
+5. Double-click `Start KT5 services.cmd` and paste the Key Value **external** address when asked. Keep it open and
+   stop the PC from sleeping.
+6. Double-click `Create MT5 key.cmd`, then set up the bridge ([bridge/README.md](../bridge/README.md)): add
+   `127.0.0.1` to MT5's allowed URL list, host `127.0.0.1`, port 7400, TLS off.
+7. Check the client address ([section 4](#4-render), step 6). On 2026-11-29 the right
+   `KT5_TRUSTED_PROXY_HOPS` was 3 (1 recorded a Render address, 2 a Cloudflare one).
+
+Limits: the website sleeps after 15 idle minutes and takes about a minute to wake; the Key Value store loses its data
+when it restarts; Render may suspend a free service that sends a lot of traffic to an outside database, which KT5 may
+do. **If the PC is off or offline, stop-loss, take-profit and stop-out don't run.** Never use this with real money.
+
 ## 1. GitHub
 
 The project is already a local Git repository with a first commit. Secrets are ignored (`.gitignore`): only

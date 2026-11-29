@@ -244,6 +244,28 @@ def test_render_settings_pass_the_production_startup_check():
     assert Settings(**values).env == "prod"
 
 
+def test_free_blueprint_uses_only_free_services_and_stores_no_secrets():
+    text = (ROOT / "render-free.yaml").read_text(encoding="utf-8")
+    plan = yaml.safe_load(text)
+    services = {s["name"]: s for s in plan["services"]}
+    assert {s["type"] for s in services.values()} == {"web", "keyvalue"}  # no free workers exist
+    assert {s["plan"] for s in services.values()} == {"free"}
+    assert {s["region"] for s in services.values()} == {"singapore"}
+    allowed = [e["source"] for e in services["kt5-redis"]["ipAllowList"]]
+    assert all(source.endswith("/32") and not source.startswith("0.") for source in allowed)  # single hosts only
+    variables = {e["key"]: e for e in services["kt5-web"]["envVars"] if "key" in e}
+    assert variables["KT5_DATABASE_URL"] == {"key": "KT5_DATABASE_URL", "sync": False}
+    assert plan["envVarGroups"] == _blueprint()["envVarGroups"]  # same settings as the paid plan
+    assert "KT5_APP_DB_PASSWORD" not in text and "postgres." not in text
+
+
+def test_local_runner_starts_every_program_the_free_plan_leaves_out():
+    runner = (ROOT / "scripts" / "run_local_services.py").read_text(encoding="utf-8")
+    workers = [s["dockerCommand"].split()[-1] for s in _blueprint()["services"] if s["type"] == "worker"]
+    for module in ["app.gateway", *workers]:
+        assert f'"{module}"' in runner, module
+
+
 @pytest.mark.parametrize("name", ["gateway.env.example", "owner.env.example"])
 def test_example_settings_files_name_only_real_settings(name):
     text = (ROOT / "infra" / name).read_text(encoding="utf-8")
