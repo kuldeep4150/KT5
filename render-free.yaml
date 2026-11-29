@@ -31,9 +31,11 @@ services:
     plan: free
     maxmemoryPolicy: noeviction
     persistenceMode: "off"
-    # Add the PC's public address in the dashboard (Info > Networking). If you change this file
-    # later, add it here too: a blueprint sync restores this list.
-    ipAllowList: []
+    # Only the PC running the price gateway may connect from outside. A blueprint sync restores
+    # this list: when the PC's public address changes, change it here as well as in the dashboard.
+    ipAllowList:
+      - source: 223.233.82.40/32
+        description: price gateway PC
 
   - type: web
     name: kt5-web
@@ -50,6 +52,6 @@ services:
         sync: false
       - key: KT5_REDIS_URL
         fromService: { type: keyvalue, name: kt5-redis, property: connectionString }
-      # check on the live site that the audit log shows real client addresses (deploy-render.md)
+      # 3 = Cloudflare and Render in front (seen live 2026-11-29); recheck the audit log (deploy-render.md)
       - key: KT5_TRUSTED_PROXY_HOPS
-        value: "1"
+        value: "3"
