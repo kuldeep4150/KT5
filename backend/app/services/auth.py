@@ -29,6 +29,7 @@ from app.core.security import (
 )
 from app.models import RefreshToken, User
 from app.models.enums import ActorType, KycStatus, UserRole, UserStatus
+from app.services import mfa
 from app.services.audit import audit
 
 
@@ -81,7 +82,7 @@ async def _issue(s: AsyncSession, user: User, family_id: uuid.UUID, user_agent: 
 
 
 async def login(s: AsyncSession, *, email: str, password: str, user_agent: str | None,
-                ip: str | None) -> TokenPair:
+                ip: str | None, code: str | None = None) -> TokenPair:
     user = await get_user_by_email(s, email)
     if user is None:
         await burn_password_check_async(password)
@@ -91,13 +92,20 @@ async def login(s: AsyncSession, *, email: str, password: str, user_agent: str |
     # only reveal the account state to someone who knows the password
     if user.status != UserStatus.ACTIVE:
         raise ApiError(403, "ACCOUNT_DISABLED", f"user is {user.status.value.lower()}")
+    method = None
+    if user.mfa_enabled:  # asked only of someone who knows the password
+        user = await mfa.lock_user(s, user.id)
+        if user.mfa_enabled:
+            if not code or not code.strip():
+                raise ApiError(401, "MFA_REQUIRED", "enter the code from your authenticator app")
+            method = await mfa.check_code(s, user, code, ip=ip, status=401)
     if needs_rehash(user.password_hash):
         user.password_hash = await hash_password_async(password)
     now = datetime.now(UTC)
     user.last_login_at = now
     pair, _ = await _issue(s, user, uuid.uuid4(), user_agent, ip, now)
     audit(s, actor_type=ActorType.USER, actor_user_id=user.id, action="auth.login", entity_type="user",
-          entity_id=str(user.id), ip=ip)
+          entity_id=str(user.id), after={"second_step": method} if method else None, ip=ip)
     return pair
 
 

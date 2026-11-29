@@ -11,6 +11,8 @@ x-env: &env
   KT5_ENV: prod
   KT5_REDIS_URL: redis://:${KT5_REDIS_PASSWORD:?set KT5_REDIS_PASSWORD}@redis:6379/0
   KT5_JWT_SECRET: ${KT5_JWT_SECRET:?set KT5_JWT_SECRET}
+  # two-step sign-in: set KT5_MFA_KEY in .env.prod to 64 random characters and never change it
+  KT5_MFA_KEY: ${KT5_MFA_KEY:-}
   KT5_ALLOWED_ORIGINS: '["https://${KT5_DOMAIN:?set KT5_DOMAIN}"]'
   KT5_GATEWAY_TLS_CERT: /run/kt5/certs/gateway.crt
   KT5_GATEWAY_TLS_KEY: /run/kt5/certs/gateway.key

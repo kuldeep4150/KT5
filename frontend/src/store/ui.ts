@@ -8,6 +8,8 @@ interface UiState {
   askOneClick: boolean;
   lots: string;
   view: "terminal" | "admin";
+  security: boolean; // two-step sign-in window
+  openSecurity(open: boolean): void;
   setView(v: "terminal" | "admin"): void;
   openOrder(symbol: string | null): void;
   editPosition(ticket: number | null): void;
@@ -19,11 +21,12 @@ interface UiState {
 }
 
 // one-click is off on every load and sign-out: trading without confirmation is an explicit choice
-const initial = { orderSymbol: null, editTicket: null, editOrder: null, oneClick: false, askOneClick: false, lots: "0.10", view: "terminal" as "terminal" | "admin" };
+const initial = { orderSymbol: null, editTicket: null, editOrder: null, oneClick: false, askOneClick: false, lots: "0.10", view: "terminal" as "terminal" | "admin", security: false };
 
 export const useUi = create<UiState>((set) => ({
   ...initial,
   setView: (view) => set({ view }),
+  openSecurity: (security) => set({ security }),
   openOrder: (orderSymbol) => set({ orderSymbol }),
   editPosition: (editTicket) => set({ editTicket }),
   editPending: (editOrder) => set({ editOrder }),

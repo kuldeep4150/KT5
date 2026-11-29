@@ -3,8 +3,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CHAR, DateTime, ForeignKey, Index, String, func
-from sqlalchemy.dialects.postgresql import INET, UUID
+from sqlalchemy import CHAR, BigInteger, DateTime, ForeignKey, Index, SmallInteger, String, func, text
+from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, enum_col
@@ -27,10 +27,20 @@ class User(TimestampMixin, Base):
     kyc_status: Mapped[KycStatus] = mapped_column(
         enum_col(KycStatus), nullable=False, default=KycStatus.NONE
     )
+    # two-step sign-in (services/mfa.py); the key is encrypted, recovery codes are stored hashed
     mfa_secret_enc: Mapped[str | None] = mapped_column(String(255))
+    mfa_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mfa_last_counter: Mapped[int | None] = mapped_column(BigInteger)
+    mfa_recovery_hashes: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    mfa_failures: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
+    mfa_locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     accounts: Mapped[list[TradingAccount]] = relationship(back_populates="user")  # noqa: F821
+
+    @property
+    def mfa_enabled(self) -> bool:
+        return self.mfa_enabled_at is not None
 
     __table_args__ = (
         # case-insensitive uniqueness on email

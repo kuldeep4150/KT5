@@ -4,6 +4,7 @@ from pydantic import Field, PostgresDsn, RedisDsn, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-never-use-in-prod"  # >= 32 bytes for HS256
+_DEV_MFA_KEY = "dev-only-insecure-mfa-key-never-use-in-prod"
 
 
 class Settings(BaseSettings):
@@ -33,6 +34,9 @@ class Settings(BaseSettings):
     jwt_access_ttl_seconds: int = 900
     jwt_refresh_ttl_seconds: int = 60 * 60 * 24 * 30
     jwt_issuer: str = "kt5"
+    # encrypts authenticator keys in the database: random, >= 32 chars, never change it
+    # (changing it locks out everyone who uses two-step sign-in until they are reset)
+    mfa_key: str | None = None
 
     # ---- auth / accounts (Phase D) -----------------------------------------
     login_max_failures_per_email: int = 10  # per window
@@ -99,6 +103,13 @@ class Settings(BaseSettings):
         if self.env != "dev" and not self.allowed_origins:
             raise ValueError("KT5_ALLOWED_ORIGINS must list the web terminal's origin(s) outside dev")
         return self
+
+    @property
+    def mfa_encryption_key(self) -> str | None:
+        """None = two-step sign-in unavailable. Only development has a built-in key."""
+        if self.mfa_key and len(self.mfa_key) >= 32:
+            return self.mfa_key
+        return _DEV_MFA_KEY if self.env == "dev" else None
 
     @property
     def gateway_tls_enabled(self) -> bool:

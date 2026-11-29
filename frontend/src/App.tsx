@@ -8,6 +8,7 @@ import { ModifyOrderDialog, ModifyPositionDialog } from "./components/EditDialog
 import Login from "./components/Login";
 import MarketWatch from "./components/MarketWatch";
 import OrderModal from "./components/OrderModal";
+import SecurityDialog from "./components/SecurityDialog";
 import Toolbox from "./components/Toolbox";
 import TopBar from "./components/TopBar";
 import { journal } from "./store/journal";
@@ -45,7 +46,12 @@ function SignedIn() {
     return () => { alive = false; clearTimeout(timer); };
   }, []);
   // the back office needs a staff role; the server checks every request regardless
-  return view === "admin" && isStaff(me?.role) ? <AdminApp /> : <Terminal />;
+  return (
+    <>
+      {view === "admin" && isStaff(me?.role) ? <AdminApp /> : <Terminal />}
+      <SecurityDialog />
+    </>
+  );
 }
 
 function Terminal() {
@@ -102,6 +108,7 @@ function Terminal() {
       if (e.key === "Escape") {
         const ui = useUi.getState();
         ui.openOrder(null);
+        ui.openSecurity(false);
         ui.editPosition(null);
         ui.editPending(null);
         ui.setAskOneClick(false);

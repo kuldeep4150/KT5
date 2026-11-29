@@ -12,6 +12,9 @@ envVarGroups:
         value: prod
       - key: KT5_JWT_SECRET
         generateValue: true
+      # encrypts authenticator keys: never change or regenerate it once two-step sign-in is in use
+      - key: KT5_MFA_KEY
+        generateValue: true
       # the exact address users open: change it if Render gives the web service another one
       - key: KT5_ALLOWED_ORIGINS
         value: '["https://kt5-web.onrender.com"]'

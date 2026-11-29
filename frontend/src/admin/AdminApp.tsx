@@ -24,6 +24,7 @@ export default function AdminApp() {
         <span className="ml-auto flex items-center gap-2">
           <span className="text-muted">{me.email} · {me.role}{writer ? "" : " (read only)"}</span>
           <button className="btn" onClick={() => useUi.getState().setView("terminal")}>Trading terminal</button>
+          <button className="btn" onClick={() => useUi.getState().openSecurity(true)}>Security</button>
           <button className="btn" onClick={() => void api.logout()}>Sign out</button>
         </span>
       </header>

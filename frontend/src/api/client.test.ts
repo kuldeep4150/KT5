@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { groupKey } from "../lib/mfa";
 import { ApiClient, ApiError, type Tokens, type TokenStore } from "./client";
 
 function memoryStore(initial: Tokens | null): TokenStore & { value: Tokens | null } {
@@ -34,6 +35,43 @@ function fakeServer(opts: { refreshStatus?: number } = {}) {
   }) as unknown as typeof fetch;
   return { fetchFn, calls };
 }
+
+describe("two-step sign-in", () => {
+  it("sends the code only when there is one", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetchFn = (async (_: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return json(200, { access_token: "a", refresh_token: "r" });
+    }) as typeof fetch;
+    const client = new ApiClient(memoryStore(null), fetchFn);
+    await client.login("a@example.com", "pw", "");
+    await client.login("a@example.com", "pw", "123456");
+    expect(bodies[0]).not.toHaveProperty("code");
+    expect(bodies[1].code).toBe("123456");
+  });
+
+  it("stays signed out and reports MFA_REQUIRED so the code can be asked for", async () => {
+    const fetchFn = (async () => json(401, { error: "MFA_REQUIRED", message: "enter the code" })) as typeof fetch;
+    const client = new ApiClient(memoryStore(null), fetchFn);
+    await expect(client.login("a@example.com", "pw")).rejects.toMatchObject({ code: "MFA_REQUIRED" });
+    expect(client.loggedIn).toBe(false);
+  });
+
+  it("names the current session when switching on, so it is kept", async () => {
+    let sent: Record<string, unknown> = {};
+    const fetchFn = (async (_: RequestInfo | URL, init?: RequestInit) => {
+      sent = JSON.parse(String(init?.body));
+      return json(200, { recovery_codes: ["aaaaa-bbbbb"] });
+    }) as typeof fetch;
+    const client = new ApiClient(memoryStore({ access_token: "a", refresh_token: "refresh-1" }), fetchFn);
+    expect(await client.enableMfa("123456")).toEqual(["aaaaa-bbbbb"]);
+    expect(sent).toEqual({ code: "123456", refresh_token: "refresh-1" });
+  });
+
+  it("groups the setup key for typing", () => {
+    expect(groupKey("ABCDEFGHIJ")).toBe("ABCD EFGH IJ");
+  });
+});
 
 describe("ApiClient", () => {
   it("refreshes ONCE for many concurrent 401s (a second refresh would revoke the session)", async () => {

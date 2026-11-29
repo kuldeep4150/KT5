@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export interface Me { id: string; email: string; role: string; full_name: string }
+export interface Me { id: string; email: string; role: string; full_name: string; mfa_enabled: boolean }
 
 /** The signed-in user (null until loaded, and after sign-out). */
 export const useSession = create<{ me: Me | null; setMe(me: Me | null): void }>((set) => ({

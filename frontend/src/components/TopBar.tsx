@@ -59,6 +59,7 @@ export default function TopBar() {
         <button className="btn-primary" disabled={login === null} onClick={() => useUi.getState().openOrder(selected)}>
           New Order (F9)
         </button>
+        <button className="btn" onClick={() => useUi.getState().openSecurity(true)}>Security</button>
         <button className="btn" onClick={() => void api.logout()} data-account={account?.currency}>Sign out</button>
       </span>
     </header>

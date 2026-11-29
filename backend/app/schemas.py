@@ -46,6 +46,30 @@ class RegisterIn(_In):
 class LoginIn(_In):
     email: EmailStr
     password: str = Field(min_length=1, max_length=PASSWORD_MAX)
+    code: str | None = Field(default=None, max_length=32)  # second step, when it is switched on
+
+
+class MfaSetupIn(_In):
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX)
+
+
+class MfaSetupOut(BaseModel):
+    secret: str
+    uri: str
+
+
+class MfaEnableIn(_In):
+    code: str = Field(min_length=6, max_length=32)
+    refresh_token: str | None = Field(default=None, max_length=200)  # the session to keep signed in
+
+
+class MfaEnableOut(BaseModel):
+    recovery_codes: list[str]
+
+
+class MfaDisableIn(_In):
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX)
+    code: str = Field(min_length=6, max_length=32)
 
 
 class RefreshIn(_In):
@@ -72,6 +96,7 @@ class UserOut(BaseModel):
     kyc_status: KycStatus
     created_at: datetime
     last_login_at: datetime | None
+    mfa_enabled: bool = False
 
 
 # ------------------------------------------------------------------ accounts

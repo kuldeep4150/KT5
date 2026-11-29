@@ -43,8 +43,16 @@ export class ApiClient {
 
   private set(t: Tokens | null) { this.tokens = t; this.store.save(t); }
 
-  async login(email: string, password: string): Promise<void> {
-    this.set(await this.raw<Tokens>("POST", "/api/v1/auth/login", { email, password }, false));
+  /** `code` is the second step; the server answers MFA_REQUIRED when it is needed. */
+  async login(email: string, password: string, code?: string): Promise<void> {
+    this.set(await this.raw<Tokens>("POST", "/api/v1/auth/login", { email, password, code: code || undefined }, false));
+  }
+
+  /** Switch two-step sign-in on. Other sessions end; this one is named so that it stays. */
+  async enableMfa(code: string): Promise<string[]> {
+    const r = await this.post<{ recovery_codes: string[] }>("/api/v1/auth/mfa/enable",
+      { code, refresh_token: this.tokens?.refresh_token });
+    return r.recovery_codes;
   }
 
   async logout(): Promise<void> {

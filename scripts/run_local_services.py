@@ -3,6 +3,7 @@
     python scripts/run_local_services.py           start all four and keep them running
     python scripts/run_local_services.py admin     create the first back-office administrator
     python scripts/run_local_services.py mt5-key   create (or replace) the key the MT5 bridge signs in with
+    python scripts/run_local_services.py reset-mfa switch off a user's two-step sign-in (lost phone)
 
 Settings are kept in infra/gateway.env (ignored by Git). It is created on the first run from
 infra/owner.env plus the Render Key Value address, which is asked for once.
@@ -116,6 +117,17 @@ def create_admin() -> int:
                            cwd=ROOT / "backend", env=env)
 
 
+def reset_mfa() -> int:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("KT5_")}
+    env |= {"KT5_ENV": "dev", "KT5_DATABASE_URL": build()}
+    print("Only do this after checking that the person asking really owns the account.")
+    email = input("Email of the user: ").strip()
+    if "@" not in email:
+        print("That is not an email address.")
+        return 2
+    return subprocess.call([sys.executable, "-m", "app.cli", "reset-mfa", email], cwd=ROOT / "backend", env=env)
+
+
 def mt5_key(path: Path) -> int:
     if not path.is_file():
         print("Run 'Start KT5 services' once first.")
@@ -152,6 +164,8 @@ def mt5_key(path: Path) -> int:
 def main(argv: list[str]) -> int:
     if "admin" in argv:
         return create_admin()
+    if "reset-mfa" in argv:
+        return reset_mfa()
     given = [a for a in argv if a.endswith(".env")]
     path = Path(given[0]) if given else ROOT / "infra" / "gateway.env"
     if "mt5-key" in argv:

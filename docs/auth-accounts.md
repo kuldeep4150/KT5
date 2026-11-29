@@ -100,3 +100,15 @@ attempts the connection is closed.
   (close code 1008), which prevents cross-site WebSocket hijacking.
 * Outside dev, the API refuses to start without it.
 * CORS runs without credentials mode: tokens travel in headers, not cookies.
+
+## Two-step sign-in
+
+Optional for every user (Security button). Codes are TOTP (RFC 6238, 6 digits, 30 s, one step of drift), each usable
+once. Ten single-use recovery codes are shown once and stored hashed. Five wrong codes lock the second step for
+15 minutes (counted in the database). Switching it on ends the user's other sessions. The authenticator key is stored
+encrypted with `KT5_MFA_KEY` (>= 32 random characters, outside the database): never change it. Without it, nobody can
+set it up and users who have it can't sign in. Lost phone and codes: `python -m app.cli reset-mfa <email>`
+(`Reset two-step sign-in.cmd` on the hosted setup), after verifying who is asking.
+
+Not yet built: requiring it for staff, password reset and email verification (both need an email service).
+

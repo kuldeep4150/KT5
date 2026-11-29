@@ -2,6 +2,7 @@
 
     python -m app.cli create-admin admin@example.com --name "Ops Admin"
     python -m app.cli purge-tokens          # delete expired refresh tokens (schedule daily)
+    python -m app.cli reset-mfa a@b.com     # lost phone: switch two-step sign-in off, end sessions
 
 Creates (or promotes) a SUPERADMIN. The password is read from the terminal,
 never from arguments or the environment, so it doesn't end up in shell history.
@@ -16,6 +17,7 @@ import getpass
 from app.core.security import PASSWORD_MAX, PASSWORD_MIN, hash_password
 from app.db.session import SessionLocal, engine
 from app.models.enums import ActorType, KycStatus, UserRole, UserStatus
+from app.services import mfa
 from app.services.audit import audit
 from app.services.auth import get_user_by_email, normalize_email, purge_refresh_tokens
 
@@ -54,6 +56,12 @@ async def create_admin(email: str, name: str) -> None:
     print(f"{email} is a SUPERADMIN ({'promoted' if before else 'created'}).")
 
 
+async def reset_mfa(email: str) -> None:
+    async with SessionLocal() as s, s.begin():
+        await mfa.reset(s, email=email)
+    print(f"two-step sign-in is off for {normalize_email(email)}; their sessions were ended")
+
+
 async def purge_tokens() -> None:
     async with SessionLocal() as s, s.begin():
         n = await purge_refresh_tokens(s)
@@ -67,12 +75,16 @@ def main() -> None:
     c.add_argument("email")
     c.add_argument("--name", default="Administrator")
     sub.add_parser("purge-tokens", help="delete refresh tokens past expiry")
+    r = sub.add_parser("reset-mfa", help="switch a user's two-step sign-in off (verify who is asking first)")
+    r.add_argument("email")
     args = p.parse_args()
 
     async def run() -> None:
         try:
             if args.cmd == "purge-tokens":
                 await purge_tokens()
+            elif args.cmd == "reset-mfa":
+                await reset_mfa(args.email)
             else:
                 await create_admin(args.email, args.name)
         finally:
