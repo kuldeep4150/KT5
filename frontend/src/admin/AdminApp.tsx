@@ -1,0 +1,40 @@
+import { useState } from "react";
+import { api } from "../api/client";
+import { useSession } from "../store/me";
+import { useUi } from "../store/ui";
+import Clients from "./Clients";
+import { canWrite } from "./forms";
+import Overview from "./Overview";
+import { Groups, Symbols } from "./Settings";
+import { Audit, Bridge } from "./System";
+
+const TABS = ["Overview", "Clients", "Symbols", "Groups & limits", "Price feed", "Audit"] as const;
+
+export default function AdminApp() {
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
+  const me = useSession((s) => s.me)!;
+  const writer = canWrite(me.role); // the server enforces this; the UI only reflects it
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-1.5">
+        <strong className="text-sm">KT5 Back office</strong>
+        <nav role="tablist" className="flex flex-wrap">
+          {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "tab-on" : ""}`} onClick={() => setTab(t)}>{t}</button>)}
+        </nav>
+        <span className="ml-auto flex items-center gap-2">
+          <span className="text-muted">{me.email} · {me.role}{writer ? "" : " (read only)"}</span>
+          <button className="btn" onClick={() => useUi.getState().setView("terminal")}>Trading terminal</button>
+          <button className="btn" onClick={() => void api.logout()}>Sign out</button>
+        </span>
+      </header>
+      <main className="min-h-0 flex-1 overflow-auto p-3">
+        {tab === "Overview" && <Overview />}
+        {tab === "Clients" && <Clients writer={writer} role={me.role} />}
+        {tab === "Symbols" && <Symbols writer={writer} />}
+        {tab === "Groups & limits" && <Groups writer={writer} />}
+        {tab === "Price feed" && <Bridge />}
+        {tab === "Audit" && <Audit />}
+      </main>
+    </div>
+  );
+}

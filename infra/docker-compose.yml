@@ -1,0 +1,169 @@
+# KT5 production stack (one host). See docs/deployment.md.
+#   cp infra/.env.prod.example infra/.env.prod      # fill in every value
+#   docker compose --env-file infra/.env.prod -f infra/docker-compose.yml up -d --build
+name: kt5
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-env: &env
+  KT5_ENV: prod
+  KT5_REDIS_URL: redis://:${KT5_REDIS_PASSWORD:?set KT5_REDIS_PASSWORD}@redis:6379/0
+  KT5_JWT_SECRET: ${KT5_JWT_SECRET:?set KT5_JWT_SECRET}
+  KT5_ALLOWED_ORIGINS: '["https://${KT5_DOMAIN:?set KT5_DOMAIN}"]'
+  KT5_GATEWAY_TLS_CERT: /run/kt5/certs/gateway.crt
+  KT5_GATEWAY_TLS_KEY: /run/kt5/certs/gateway.key
+  KT5_TICK_RETENTION_DAYS: ${KT5_TICK_RETENTION_DAYS:-90}
+
+# every long-running backend process: restricted database role, read-only filesystem
+x-service: &service
+  pull_policy: never   # built by `migrate` below, never fetched from a registry
+  image: kt5-backend:${KT5_VERSION:-latest}
+  restart: unless-stopped
+  logging: *logging
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    provision: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+
+x-app-env: &app-env
+  <<: *env
+  KT5_DATABASE_URL: postgresql+asyncpg://kt5_app:${KT5_APP_DB_PASSWORD:?set KT5_APP_DB_PASSWORD}@postgres:5432/kt5
+
+x-owner-env: &owner-env
+  <<: *env
+  KT5_DATABASE_URL: postgresql+asyncpg://kt5:${KT5_DB_OWNER_PASSWORD:?set KT5_DB_OWNER_PASSWORD}@postgres:5432/kt5
+  KT5_APP_DB_PASSWORD: ${KT5_APP_DB_PASSWORD:?set KT5_APP_DB_PASSWORD}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: kt5
+      POSTGRES_PASSWORD: ${KT5_DB_OWNER_PASSWORD:?set KT5_DB_OWNER_PASSWORD}
+      POSTGRES_DB: kt5
+    command: ["postgres", "-c", "max_connections=200"]
+    volumes: [kt5_pg:/var/lib/postgresql/data]
+    healthcheck:
+      # TCP, not the socket: during first-time initialisation only the socket answers
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kt5 -d kt5"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    logging: *logging
+    # latest quotes and rate-limit counters only: nothing worth persisting
+    command: ["redis-server", "--appendonly", "no", "--save", "", "--requirepass", "${KT5_REDIS_PASSWORD}"]
+    environment:
+      REDISCLI_AUTH: ${KT5_REDIS_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # one-shot jobs, run on every `up`: schema first, then the restricted role's grants
+  migrate:
+    image: kt5-backend:${KT5_VERSION:-latest}
+    build: ../backend
+    command: ["alembic", "upgrade", "head"]
+    logging: *logging
+    environment: *owner-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  provision:
+    image: kt5-backend:${KT5_VERSION:-latest}
+    pull_policy: never
+    command: ["python", "-m", "app.db.provision"]
+    logging: *logging
+    environment: *owner-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  api:
+    <<: *service
+    environment: *app-env
+    # only nginx can reach this port (it is not published), so its forwarded address is trusted
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--ws-max-size", "65536",
+              "--proxy-headers", "--forwarded-allow-ips=*"]
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 10s
+      timeout: 8s
+      retries: 6
+      start_period: 20s
+
+  gateway:
+    <<: *service
+    environment:
+      <<: *app-env
+      KT5_GATEWAY_HOST: 0.0.0.0
+    command: ["python", "-m", "app.gateway"]
+    ports: ["${KT5_GATEWAY_PUBLISH:-7400}:7400"]
+    volumes: ["${KT5_GATEWAY_CERT_DIR:?set KT5_GATEWAY_CERT_DIR}:/run/kt5/certs:ro"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.core.heartbeat", "gateway", "--max-age", "30"]
+      interval: 10s
+      retries: 3
+      start_period: 20s
+
+  # exactly one of each: do not scale these
+  trigger:
+    <<: *service
+    environment: *app-env
+    command: ["python", "-m", "app.engine.worker"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.core.heartbeat", "trigger", "--max-age", "15"]
+      interval: 10s
+      retries: 3
+      start_period: 20s
+
+  risk:
+    <<: *service
+    environment: *app-env
+    command: ["python", "-m", "app.risk.worker"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.core.heartbeat", "risk", "--max-age", "30"]
+      interval: 10s
+      retries: 3
+      start_period: 20s
+
+  maintenance:
+    <<: *service
+    environment: *app-env
+    command: ["python", "-m", "app.maintenance"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.core.heartbeat", "maintenance", "--max-age", "120"]
+      interval: 30s
+      retries: 3
+      start_period: 30s
+
+  web:
+    image: kt5-web:${KT5_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    ports: ["80:80", "443:443"]
+    volumes: ["${KT5_WEB_CERT_DIR:?set KT5_WEB_CERT_DIR}:/etc/nginx/certs:ro"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://127.0.0.1/health"]
+      interval: 10s
+      retries: 6
+
+volumes:
+  kt5_pg:

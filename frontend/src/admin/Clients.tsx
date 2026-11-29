@@ -1,0 +1,218 @@
+import { useMemo, useState } from "react";
+import { api, ApiError } from "../api/client";
+import { Modal } from "../components/ui";
+import { money, newRequestId, signClass } from "../lib/num";
+import { Card, Confirm, ErrorText, FormFields, Table, when, why, useLoad } from "./common";
+import { diff, MONEY_UNKNOWN, outcomeUnknown, toValues, type Field } from "./forms";
+
+interface Row { login: number; email: string; name: string; group: string; currency: string; balance: string; credit: string; status: string; trade_allowed: boolean; margin_call: boolean }
+interface Detail {
+  login: number; currency: string; group: string; leverage: number; max_leverage: number; status: string; trade_allowed: boolean; own_account: boolean;
+  owner: { id: string; email: string; name: string; status: string; kyc: string };
+  state: { balance: string; credit: string; equity: string; margin: string; free_margin: string; margin_level: string | null; floating: string; complete: boolean };
+  positions: { ticket: number; symbol: string; side: string; volume: string; price_open: string; profit: string | null }[];
+  ledger: { entry_id: number; at: string; type: string; ledger: string; amount: string; description: string; reversed: boolean; reversible: boolean }[];
+}
+interface UserRow { id: string; email: string; full_name: string; role: string; status: string; kyc_status: string; accounts: number }
+
+export default function Clients({ writer, role }: { writer: boolean; role: string }) {
+  const [view, setView] = useState<"accounts" | "users">("accounts");
+  const [q, setQ] = useState("");
+  const [login, setLogin] = useState<number | null>(null);
+  const [user, setUser] = useState<UserRow | null>(null);
+  const accounts = useLoad<Row[]>(view === "accounts" ? `/api/v1/admin/accounts?q=${encodeURIComponent(q)}` : null);
+  const users = useLoad<{ items: UserRow[]; total: number }>(view === "users" ? `/api/v1/admin/users?limit=100${q ? `&q=${encodeURIComponent(q)}` : ""}` : null);
+  return (
+    <div className="space-y-3">
+      <Card title="Clients" actions={
+        <span className="flex gap-2">
+          {(["accounts", "users"] as const).map((v) => (
+            <button key={v} className={`btn capitalize ${view === v ? "border-buy" : ""}`} aria-pressed={view === v} onClick={() => setView(v)}>{v}</button>
+          ))}
+          <input className="field w-56" aria-label="Search" placeholder="Search email, name, account…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </span>
+      }>
+        <ErrorText text={accounts.error || users.error} />
+        <div className="max-h-72 overflow-auto">
+          {view === "accounts" ? (
+            <Table label="Accounts" head={["Account", "Client", "Group", "Balance", "Credit", "Status", ""]} empty={accounts.data?.length === 0}>
+              {accounts.data?.map((a) => (
+                <tr key={a.login} className={a.login === login ? "bg-raised" : "hover:bg-raised/60"}>
+                  <td className="td">{a.login}</td><td className="td">{a.email}</td><td className="td">{a.group}</td>
+                  <td className="td">{money(a.balance)} {a.currency}</td><td className="td">{money(a.credit)}</td>
+                  <td className="td">{a.status}{a.trade_allowed ? "" : " · no trading"}{a.margin_call ? " · MARGIN CALL" : ""}</td>
+                  <td className="td"><button className="btn py-0" aria-label={`Open account ${a.login}`} onClick={() => setLogin(a.login)}>Open</button></td>
+                </tr>
+              ))}
+            </Table>
+          ) : (
+            <Table label="Users" head={["Email", "Name", "Role", "Status", "KYC", "Accounts", ""]} empty={users.data?.items.length === 0}>
+              {users.data?.items.map((u) => (
+                <tr key={u.id} className="hover:bg-raised/60">
+                  <td className="td">{u.email}</td><td className="td">{u.full_name}</td><td className="td">{u.role}</td><td className="td">{u.status}</td>
+                  <td className="td">{u.kyc_status}</td><td className="td">{u.accounts}</td>
+                  <td className="td"><button className="btn py-0" disabled={!writer} aria-label={`Edit user ${u.email}`} onClick={() => setUser(u)}>Edit</button></td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </div>
+      </Card>
+      {view === "accounts" && login !== null && <Account key={login} login={login} writer={writer} onChanged={accounts.reload} />}
+      {user && <UserEditor user={user} role={role} onClose={() => setUser(null)} onSaved={users.reload} />}
+    </div>
+  );
+}
+
+function UserEditor({ user, role, onClose, onSaved }: { user: UserRow; role: string; onClose(): void; onSaved(): void }) {
+  const roles = role === "SUPERADMIN" ? ["CLIENT", "DEALER", "RISK_MANAGER", "ADMIN", "SUPERADMIN"] : ["CLIENT", "DEALER", "RISK_MANAGER"];
+  const fields: Field[] = [
+    { key: "status", label: "Status", type: "select", options: ["PENDING", "ACTIVE", "SUSPENDED", "CLOSED"] },
+    { key: "kyc_status", label: "KYC", type: "select", options: ["NONE", "PENDING", "APPROVED", "REJECTED"] },
+    { key: "role", label: "Role", type: "select", options: roles.includes(user.role) ? roles : [...roles, user.role] },
+    { key: "full_name", label: "Full name", type: "text" },
+  ];
+  const [values, setValues] = useState(() => toValues(fields, user as unknown as Record<string, unknown>));
+  const [error, setError] = useState("");
+  const { changes, errors } = diff(fields, user as unknown as Record<string, unknown>, values);
+  const save = async () => {
+    try {
+      await api.patch(`/api/v1/admin/users/${user.id}`, changes);
+      onSaved();
+      onClose();
+    } catch (e) { setError(why(e)); }
+  };
+  return (
+    <Modal title={`User ${user.email}`} onClose={onClose}>
+      <FormFields fields={fields} values={values} onChange={setValues} />
+      <p className="my-2 text-muted">Suspending or closing a user signs them out immediately.</p>
+      <ErrorText text={error || errors[0] || ""} />
+      <button className="btn-primary w-full" disabled={!Object.keys(changes).length || errors.length > 0} onClick={save}>Save changes</button>
+    </Modal>
+  );
+}
+
+const OPS = [
+  ["deposit", "Deposit (USD)"], ["withdraw", "Withdraw (USD)"], ["credit_in", "Add credit"], ["credit_out", "Remove credit"],
+  ["adjust_add", "Adjustment: add to balance"], ["adjust_remove", "Adjustment: remove from balance"],
+] as const;
+
+function Account({ login, writer, onChanged }: { login: number; writer: boolean; onChanged(): void }) {
+  const { data: a, error, reload } = useLoad<Detail>(`/api/v1/admin/accounts/${login}`, 5000);
+  const [op, setOp] = useState<string>("deposit");
+  const [amount, setAmount] = useState("");
+  const [comment, setComment] = useState("");
+  const [sent, setSent] = useState(0); // a new request id after each success
+  // the SAME id is re-sent if the same instruction is retried, so it can't post twice
+  const requestId = useMemo(() => newRequestId(), [op, amount, comment, sent]);
+  const [ask, setAsk] = useState<null | { title: string; lines: string[]; warning?: string; run(): Promise<string> }>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState({ ok: "", err: "" });
+  const [leverage, setLeverage] = useState("");
+
+  const run = async () => {
+    if (!ask) return;
+    setBusy(true);
+    try {
+      setResult({ ok: await ask.run(), err: "" });
+    } catch (e) {
+      setResult({ ok: "", err: why(e) });
+    } finally {
+      setBusy(false);
+      setAsk(null);
+      reload();
+      onChanged();
+    }
+  };
+  if (!a) return <Card title={`Account ${login}`}><ErrorText text={error} /><p className="p-2 text-muted">Loading…</p></Card>;
+  const can = writer && !a.own_account;
+  const usd = op === "deposit" || op === "withdraw";
+  const valid = /^\d{1,13}(\.\d{1,2})?$/.test(amount) && Number(amount) > 0 && comment.trim().length >= 3;
+  const label = OPS.find(([k]) => k === op)![1];
+
+  const withComment = (title: string, path: string, done: string, warning?: string) => {
+    if (comment.trim().length < 3) return setResult({ ok: "", err: "Write a comment (reason) first." });
+    setAsk({ title, lines: [`Account ${login} — ${a.owner.email}`, `Reason: ${comment.trim()}`], warning,
+      run: async () => { await api.post(path, { comment: comment.trim() }); return done; } });
+  };
+
+  return (
+    <Card title={`Account ${login} · ${a.group} · ${a.owner.email}`} actions={<span className="text-muted">{a.owner.name} · KYC {a.owner.kyc} · user {a.owner.status}</span>}>
+      <div className="mb-2 flex flex-wrap gap-4">
+        {([["Balance", a.state.balance], ["Credit", a.state.credit], ["Equity", a.state.equity], ["Margin", a.state.margin], ["Free margin", a.state.free_margin]] as const).map(([k, v]) => (
+          <span key={k}><span className="text-muted">{k} </span><b>{money(v)}</b></span>
+        ))}
+        <span><span className="text-muted">Level </span><b>{a.state.margin_level ? `${a.state.margin_level}%` : "—"}</b></span>
+        <span>{a.currency}</span>
+        {!a.state.complete && <span className="text-warn">partial: some positions have no price</span>}
+      </div>
+      <ErrorText text={result.err} />
+      <ErrorText text={error} />
+      {result.ok && <p role="status" className="p-1 text-up">{result.ok}</p>}
+      {a.own_account && <p className="p-1 text-warn">This is your own account: another administrator has to operate on it.</p>}
+
+      {writer && (
+        <div className="mb-3 grid gap-2 rounded border border-line bg-bg p-2 md:grid-cols-[14rem_8rem_1fr_auto]">
+          <select className="field" aria-label="Operation" value={op} onChange={(e) => setOp(e.target.value)}>
+            {OPS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <input className="field" aria-label="Amount" placeholder={`Amount ${usd ? "USD" : a.currency}`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.trim())} />
+          <input className="field" aria-label="Comment" placeholder="Comment (required, goes to the audit log)" maxLength={180} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <button className="btn-primary" disabled={!can || !valid}
+            onClick={() => setAsk({
+              title: `Confirm: ${label}`,
+              lines: [`Account ${login} — ${a.owner.email}`, `${label}: ${amount} ${usd ? "USD" : a.currency}`,
+                ...(usd && a.currency === "USC" ? ["The cent account receives 100 USC per USD."] : []), `Comment: ${comment.trim()}`],
+              warning: op === "adjust_remove" || op === "credit_out" ? "Reducing funds can push open positions into margin call or stop-out." : undefined,
+              run: async () => {
+                const r = await api.post<{ balance: string; credit: string; created: boolean }>(`/api/v1/admin/accounts/${login}/money`,
+                  { operation: op, amount, comment: comment.trim(), request_id: requestId })
+                  .catch((e) => { throw e instanceof ApiError && outcomeUnknown(e.status) ? new ApiError(e.status, "OUTCOME_UNKNOWN", MONEY_UNKNOWN) : e; });
+                setAmount(""); setComment(""); setSent((n) => n + 1);
+                return `${r.created ? "Posted" : "Already posted"}. Balance ${money(r.balance)}, credit ${money(r.credit)} ${a.currency}`;
+              },
+            })}>Review</button>
+        </div>
+      )}
+
+      {writer && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <button className="btn" disabled={!can} onClick={() => setAsk({
+            title: a.trade_allowed ? "Disable trading" : "Enable trading", lines: [`Account ${login} — ${a.owner.email}`],
+            warning: a.trade_allowed ? "The client can no longer open or close positions. SL/TP and stop-out still work." : undefined,
+            run: async () => { await api.patch(`/api/v1/admin/accounts/${login}`, { trade_allowed: !a.trade_allowed }); return "Saved"; },
+          })}>{a.trade_allowed ? "Disable trading" : "Enable trading"}</button>
+          <input className="field w-28" aria-label="Leverage" placeholder={`1:${a.leverage}`} value={leverage} onChange={(e) => setLeverage(e.target.value.replace(/\D/g, ""))} />
+          <button className="btn" disabled={!can || !leverage || Number(leverage) < 1 || Number(leverage) > a.max_leverage} onClick={() => setAsk({
+            title: "Change leverage", lines: [`Account ${login}: 1:${a.leverage} → 1:${leverage}`], warning: "Open positions' margin is re-priced within a minute.",
+            run: async () => { await api.patch(`/api/v1/admin/accounts/${login}`, { leverage: Number(leverage) }); setLeverage(""); return "Leverage saved"; },
+          })}>Set leverage (max {a.max_leverage})</button>
+        </div>
+      )}
+
+      <Table label="Client positions" head={["Ticket", "Symbol", "Side", "Lots", "Open", "Profit", ""]} empty={a.positions.length === 0}>
+        {a.positions.map((p) => (
+          <tr key={p.ticket}><td className="td">{p.ticket}</td><td className="td">{p.symbol}</td><td className="td">{p.side}</td><td className="td">{p.volume}</td>
+            <td className="td">{p.price_open}</td><td className={`td ${signClass(p.profit)}`}>{money(p.profit)}</td>
+            <td className="td"><button className="btn py-0" disabled={!can} aria-label={`Force close ${p.ticket}`}
+              onClick={() => withComment(`Force close #${p.ticket}`, `/api/v1/admin/accounts/${login}/positions/${p.ticket}/close`, `Position #${p.ticket} closed`,
+                "Closes at the live market price, on the client's behalf.")}>Force close</button></td></tr>
+        ))}
+      </Table>
+      <div className="mt-3 max-h-72 overflow-auto">
+        <Table label="Account ledger" head={["Entry", "Time (UTC)", "Type", "Ledger", "Amount", "Description", ""]} empty={a.ledger.length === 0}>
+          {a.ledger.map((l, i) => (
+            <tr key={`${l.entry_id}-${i}`} className={l.reversed ? "text-muted line-through" : ""}>
+              <td className="td">{l.entry_id}</td><td className="td">{when(l.at)}</td><td className="td">{l.type}</td><td className="td">{l.ledger}</td>
+              <td className={`td ${signClass(l.amount)}`}>{money(l.amount)}</td><td className="td">{l.description}</td>
+              <td className="td">{writer && l.reversible && <button className="btn py-0" disabled={!can} aria-label={`Reverse entry ${l.entry_id}`}
+                onClick={() => withComment(`Reverse entry #${l.entry_id}`, `/api/v1/admin/accounts/${login}/ledger/${l.entry_id}/reverse`, `Entry #${l.entry_id} reversed`,
+                  "Posts the opposite entry. This can't itself be reversed.")}>Reverse</button>}</td>
+            </tr>
+          ))}
+        </Table>
+      </div>
+      {ask && <Confirm title={ask.title} lines={ask.lines} warning={ask.warning} busy={busy} onYes={run} onNo={() => setAsk(null)} />}
+    </Card>
+  );
+}

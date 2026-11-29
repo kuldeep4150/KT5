@@ -1,0 +1,281 @@
+import {
+  ColorType, createChart, CrosshairMode, LineStyle,
+  type IChartApi, type IPriceLine, type ISeriesApi, type UTCTimestamp,
+} from "lightweight-charts";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../api/client";
+import type { Bar, Timeframe } from "../api/types";
+import { applyTick } from "../lib/bars";
+import { macd, rsi, sma, type Series } from "../lib/indicators";
+import { buildLines, dragResult, type ChartLine, type LineKind } from "../lib/lines";
+import { roundPrice } from "../lib/num";
+import { journal } from "../store/journal";
+import { useMarket } from "../store/market";
+import { useTrading } from "../store/trading";
+
+const TIMEFRAMES: Timeframe[] = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN"];
+type Style = "candles" | "bars" | "line";
+
+const THEME = {
+  layout: { background: { type: ColorType.Solid, color: "#0D1117" }, textColor: "#8B949E", fontSize: 11 },
+  grid: { vertLines: { color: "#1C2330" }, horzLines: { color: "#1C2330" } },
+  rightPriceScale: { borderColor: "#2A313C", minimumWidth: 76 },
+  timeScale: { borderColor: "#2A313C", timeVisible: true, secondsVisible: false },
+  crosshair: { mode: CrosshairMode.Normal },
+};
+const LINE_STYLE: Record<LineKind, { color: string; lineStyle: LineStyle }> = {
+  entry: { color: "#58A6FF", lineStyle: LineStyle.Dashed },
+  sl: { color: "#F85149", lineStyle: LineStyle.Solid },
+  tp: { color: "#3FB950", lineStyle: LineStyle.Solid },
+  pending: { color: "#D29922", lineStyle: LineStyle.Dashed },
+  psl: { color: "#F85149", lineStyle: LineStyle.Dotted },
+  ptp: { color: "#3FB950", lineStyle: LineStyle.Dotted },
+};
+
+const ts = (t: number) => t as UTCTimestamp;
+const points = (bars: Bar[], v: Series) => bars.map((b, i) => (v[i] === null ? { time: ts(b.t) } : { time: ts(b.t), value: v[i]! }));
+const mainPoint = (b: Bar, style: Style) =>
+  style === "line" ? { time: ts(b.t), value: Number(b.c) }
+    : { time: ts(b.t), open: Number(b.o), high: Number(b.h), low: Number(b.l), close: Number(b.c) };
+
+export default function Chart() {
+  const symbol = useMarket((s) => s.selected);
+  const digits = useMarket((s) => s.specs[s.selected]?.digits);
+  const [tf, setTf] = useState<Timeframe>("M5");
+  const [style, setStyle] = useState<Style>("candles");
+  const [show, setShow] = useState({ ma: true, rsi: false, macd: false });
+  const [status, setStatus] = useState("Loading…");
+
+  const box = useRef<HTMLDivElement>(null);
+  const rsiBox = useRef<HTMLDivElement>(null);
+  const macdBox = useRef<HTMLDivElement>(null);
+  const chart = useRef<IChartApi | null>(null);
+  const main = useRef<ISeriesApi<"Candlestick"> | ISeriesApi<"Bar"> | ISeriesApi<"Line"> | null>(null);
+
+  useEffect(() => {
+    if (!box.current || digits === undefined || !symbol) return;
+    const c = createChart(box.current, { ...THEME, autoSize: true });
+    chart.current = c;
+    const priceFormat = { type: "price" as const, precision: digits, minMove: Number(`1e-${digits}`) };
+    const series =
+      style === "candles" ? c.addCandlestickSeries({ upColor: "#3FB950", downColor: "#F85149", wickUpColor: "#3FB950", wickDownColor: "#F85149", borderVisible: false, priceFormat })
+      : style === "bars" ? c.addBarSeries({ upColor: "#3FB950", downColor: "#F85149", priceFormat })
+      : c.addLineSeries({ color: "#58A6FF", lineWidth: 2, priceFormat });
+    main.current = series;
+    const maSeries = show.ma ? c.addLineSeries({ color: "#D29922", lineWidth: 1, priceFormat, priceLineVisible: false, lastValueVisible: false }) : null;
+
+    const subs: IChartApi[] = [];
+    const sub = (el: HTMLDivElement | null) => {
+      if (!el) return null;
+      // the library's attribution logo stays on the main chart only
+      const s = createChart(el, { ...THEME, layout: { ...THEME.layout, attributionLogo: false }, autoSize: true,
+        timeScale: { ...THEME.timeScale, visible: false } });
+      subs.push(s);
+      return s;
+    };
+    const rsiChart = show.rsi ? sub(rsiBox.current) : null;
+    const rsiSeries = rsiChart?.addLineSeries({ color: "#BC8CFF", lineWidth: 1, priceLineVisible: false });
+    rsiSeries?.createPriceLine({ price: 70, color: "#2A313C", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
+    rsiSeries?.createPriceLine({ price: 30, color: "#2A313C", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
+    const macdChart = show.macd ? sub(macdBox.current) : null;
+    const macdFmt = { type: "price" as const, precision: digits + 1, minMove: Number(`1e-${digits + 1}`) };
+    const hist = macdChart?.addHistogramSeries({ color: "#30363D", priceFormat: macdFmt, priceLineVisible: false });
+    const macdLine = macdChart?.addLineSeries({ color: "#58A6FF", lineWidth: 1, priceFormat: macdFmt, priceLineVisible: false });
+    const sigLine = macdChart?.addLineSeries({ color: "#F85149", lineWidth: 1, priceFormat: macdFmt, priceLineVisible: false });
+
+    // indicator panes follow the main chart's visible range
+    c.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+      if (r) subs.forEach((s) => s.timeScale().setVisibleLogicalRange(r));
+    });
+
+    let bars: Bar[] = [];
+    let ready = false;
+    let alive = true;
+
+    const indicators = () => {
+      const closes = bars.map((b) => Number(b.c));
+      maSeries?.setData(points(bars, sma(closes, 20)));
+      rsiSeries?.setData(points(bars, rsi(closes, 14)));
+      if (macdChart) {
+        const m = macd(closes);
+        hist?.setData(points(bars, m.hist));
+        macdLine?.setData(points(bars, m.macd));
+        sigLine?.setData(points(bars, m.signal));
+      }
+      const r = c.timeScale().getVisibleLogicalRange();
+      if (r) subs.forEach((s) => s.timeScale().setVisibleLogicalRange(r));
+    };
+
+    const load = () => {
+      setStatus("Loading…");
+      api.get<{ bars: Bar[] }>(`/api/v1/market/bars?symbol=${encodeURIComponent(symbol)}&tf=${tf}&limit=500`)
+        .then((r) => {
+          if (!alive) return;
+          bars = r.bars;
+          series.setData(bars.map((b) => mainPoint(b, style)) as never);
+          indicators();
+          c.timeScale().scrollToRealTime();
+          ready = true;
+          setStatus(bars.length ? "" : "No history yet");
+        })
+        .catch((e) => alive && setStatus(`History unavailable: ${e.message}`));
+    };
+    load();
+
+    const unsubscribe = useMarket.subscribe((now, before) => {
+      if (now.feed === "online" && before.feed !== "online") load(); // fill the gap after a reconnect
+      const q = now.quotes[symbol];
+      if (!ready || !q || q.st !== "OK" || q === before.quotes[symbol]) return;
+      const next = applyTick(bars[bars.length - 1], q.b, q.t, tf);
+      if (!next) return;
+      if (bars.length && bars[bars.length - 1].t === next.t) bars[bars.length - 1] = next;
+      else bars.push(next);
+      series.update(mainPoint(next, style) as never);
+      indicators();
+      setStatus("");
+    });
+
+    return () => {
+      alive = false;
+      unsubscribe();
+      main.current = null;
+      chart.current = null;
+      subs.forEach((s) => s.remove());
+      c.remove();
+    };
+  }, [symbol, tf, style, show, digits]);
+
+  useTradeLines(box, chart, main, symbol, digits, `${symbol}|${tf}|${style}|${show.ma}|${show.rsi}|${show.macd}|${digits}`);
+
+  return (
+    <div className="flex h-full flex-col bg-bg">
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line bg-panel px-2 py-1">
+        <b className="mr-1">{symbol}</b>
+        {TIMEFRAMES.map((t) => (
+          <button key={t} aria-pressed={tf === t} className={`rounded px-1.5 py-0.5 ${tf === t ? "bg-buy text-white" : "text-muted hover:text-ink"}`} onClick={() => setTf(t)}>{t}</button>
+        ))}
+        <select className="field ml-2 w-auto py-0.5" aria-label="Chart type" value={style} onChange={(e) => setStyle(e.target.value as Style)}>
+          <option value="candles">Candles</option><option value="bars">Bars</option><option value="line">Line</option>
+        </select>
+        {(["ma", "rsi", "macd"] as const).map((k) => (
+          <label key={k} className="ml-2 flex items-center gap-1 text-muted">
+            <input type="checkbox" checked={show[k]} onChange={() => setShow({ ...show, [k]: !show[k] })} />
+            {k === "ma" ? "MA 20" : k === "rsi" ? "RSI 14" : "MACD"}
+          </label>
+        ))}
+        <span className="ml-auto text-muted">{status || "Bid · UTC"}</span>
+      </div>
+      <div ref={box} className="min-h-0 flex-1" data-testid="chart" />
+      {show.rsi && <div className="relative h-20 shrink-0 border-t border-line"><span className="absolute left-1 top-0 z-10 text-muted">RSI 14</span><div ref={rsiBox} className="h-full" /></div>}
+      {show.macd && <div className="relative h-20 shrink-0 border-t border-line"><span className="absolute left-1 top-0 z-10 text-muted">MACD 12 26 9</span><div ref={macdBox} className="h-full" /></div>}
+    </div>
+  );
+}
+
+/** Position / order / SL / TP price lines, draggable with the mouse. */
+function useTradeLines(
+  box: React.RefObject<HTMLDivElement>,
+  chart: React.RefObject<IChartApi | null>,
+  main: React.RefObject<ISeriesApi<"Candlestick"> | ISeriesApi<"Bar"> | ISeriesApi<"Line"> | null>,
+  symbol: string,
+  digits: number | undefined,
+  chartKey: string,
+) {
+  const positions = useTrading((s) => s.positions);
+  const orders = useTrading((s) => s.orders);
+  const lines = buildLines(symbol, positions, orders);
+  const signature = JSON.stringify(lines);
+  const drawn = useRef<{ line: ChartLine; handle: IPriceLine }[]>([]);
+  const dragging = useRef(false);
+  const [redraw, setRedraw] = useState(0);
+
+  useEffect(() => {
+    const series = main.current;
+    if (!series || dragging.current) return; // never move a line under the user's cursor
+    drawn.current = (JSON.parse(signature) as ChartLine[]).map((line) => ({
+      line,
+      handle: series.createPriceLine({ price: Number(line.price), title: line.title, lineWidth: 1, axisLabelVisible: true, ...LINE_STYLE[line.kind] }),
+    }));
+    return () => {
+      // the series may already be gone (symbol/timeframe changed): then there is nothing to remove
+      if (main.current === series) drawn.current.forEach((d) => series.removePriceLine(d.handle));
+      drawn.current = [];
+    };
+  }, [signature, chartKey, redraw, main]);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el || digits === undefined) return;
+    const yOf = (e: MouseEvent) => e.clientY - el.getBoundingClientRect().top;
+    const hit = (y: number) => {
+      const series = main.current;
+      if (!series) return undefined;
+      return drawn.current
+        .map((d) => ({ d, gap: Math.abs((series.priceToCoordinate(Number(d.line.price)) ?? Infinity) - y) }))
+        .filter((x) => x.gap <= 5)
+        // exact levels win over the entry line, so an SL sitting on the entry can still be grabbed
+        .sort((a, b) => a.gap - b.gap || Number(a.d.line.kind === "entry") - Number(b.d.line.kind === "entry"))[0]?.d;
+    };
+    const hover = (e: MouseEvent) => {
+      if (!dragging.current) el.style.cursor = hit(yOf(e)) ? "ns-resize" : "";
+    };
+    let cancel: (() => void) | null = null;
+
+    const down = (e: MouseEvent) => {
+      const series = main.current;
+      const target = hit(yOf(e));
+      if (e.button !== 0 || !series || !target) return;
+      e.preventDefault();
+      e.stopPropagation(); // keep the chart from panning
+      dragging.current = true;
+      chart.current?.applyOptions({ handleScroll: false, handleScale: false });
+      const preview = series.createPriceLine({ price: Number(target.line.price), title: target.line.title, color: "#E6EDF3", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true });
+      let price: string | null = null;
+      const startY = yOf(e);
+      const move = (ev: MouseEvent) => {
+        const raw = series.coordinateToPrice(yOf(ev));
+        if (raw === null || raw <= 0 || Math.abs(yOf(ev) - startY) < 3) {
+          // back at the starting point: releasing here changes nothing
+          price = null;
+          preview.applyOptions({ price: Number(target.line.price), title: target.line.title });
+          return;
+        }
+        price = roundPrice(raw, digits);
+        const t = useTrading.getState();
+        const result = dragResult(target.line, price, t.positions, t.orders);
+        const label = result?.type === "position" ? `${result.label} #${result.ticket}` : target.line.title;
+        preview.applyOptions({ price: Number(price), title: `${label} → ${price}` });
+      };
+      const finish = (commit: boolean) => {
+        window.removeEventListener("mousemove", move);
+        window.removeEventListener("mouseup", up);
+        window.removeEventListener("keydown", key);
+        cancel = null;
+        if (main.current === series) series.removePriceLine(preview);
+        chart.current?.applyOptions({ handleScroll: true, handleScale: true });
+        dragging.current = false;
+        setRedraw((n) => n + 1);
+        if (!commit || price === null) return;
+        const t = useTrading.getState();
+        const r = dragResult(target.line, price, t.positions, t.orders);
+        if (!r) return journal("warn", "Chart", "the position or order no longer exists");
+        if (r.type === "position") void t.modifyPosition(r.ticket, r.sl, r.tp);
+        else void t.modifyOrder(r.ticket, r.price, r.sl, r.tp);
+      };
+      const up = () => finish(true);
+      const key = (ev: KeyboardEvent) => ev.key === "Escape" && finish(false);
+      cancel = () => finish(false);
+      window.addEventListener("mousemove", move);
+      window.addEventListener("mouseup", up);
+      window.addEventListener("keydown", key);
+    };
+
+    el.addEventListener("mousedown", down, true);
+    el.addEventListener("mousemove", hover);
+    return () => {
+      cancel?.();
+      el.removeEventListener("mousedown", down, true);
+      el.removeEventListener("mousemove", hover);
+    };
+  }, [box, chart, main, digits, chartKey]);
+}

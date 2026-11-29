@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError } from "./api/client";
+import type { Spec } from "./api/types";
+import AdminApp from "./admin/AdminApp";
+import { isStaff } from "./admin/forms";
+import Chart from "./components/Chart";
+import { ModifyOrderDialog, ModifyPositionDialog } from "./components/EditDialogs";
+import Login from "./components/Login";
+import MarketWatch from "./components/MarketWatch";
+import OrderModal from "./components/OrderModal";
+import Toolbox from "./components/Toolbox";
+import TopBar from "./components/TopBar";
+import { journal } from "./store/journal";
+import { useSession, type Me } from "./store/me";
+import { resetSession } from "./store/session";
+import { useMarket } from "./store/market";
+import { useTrading } from "./store/trading";
+import { useUi } from "./store/ui";
+import { QuoteSocket } from "./ws/quotes";
+
+const POLL_MS = 1000;
+
+export default function App() {
+  const [loggedIn, setLoggedIn] = useState(api.loggedIn);
+  useEffect(() => {
+    api.onLogout = () => {
+      resetSession();
+      setLoggedIn(false);
+    };
+  }, []);
+  return loggedIn ? <SignedIn /> : <Login onDone={() => setLoggedIn(true)} />;
+}
+
+function SignedIn() {
+  const me = useSession((s) => s.me);
+  const view = useUi((s) => s.view);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = () =>
+      api.get<Me>("/api/v1/auth/me")
+        .then((m) => alive && useSession.getState().setMe(m))
+        .catch(() => { if (alive) timer = setTimeout(load, 3000); });
+    void load();
+    return () => { alive = false; clearTimeout(timer); };
+  }, []);
+  // the back office needs a staff role; the server checks every request regardless
+  return view === "admin" && isStaff(me?.role) ? <AdminApp /> : <Terminal />;
+}
+
+function Terminal() {
+  const login = useTrading((s) => s.login);
+  const socket = useRef<QuoteSocket | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    // instrument specs are needed by every panel: retry until they arrive
+    const boot = async () => {
+      try {
+        useMarket.getState().setSpecs(await api.get<Spec[]>("/api/v1/market/specs"));
+        await useTrading.getState().loadAccounts();
+      } catch (e) {
+        if (cancelled) return;
+        journal("error", "Terminal", e instanceof ApiError ? `${e.code}: ${e.message}` : String(e));
+        timer = setTimeout(boot, 3000);
+      }
+    };
+    void boot();
+    socket.current = new QuoteSocket();
+    socket.current.start(useTrading.getState().login);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      socket.current?.stop();
+    };
+  }, []);
+
+  useEffect(() => socket.current?.setAccount(login), [login]);
+
+  // account polling: one request cycle at a time, never overlapping
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      await useTrading.getState().refresh();
+      if (alive) timer = setTimeout(tick, POLL_MS);
+    };
+    void tick();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F9") {
+        e.preventDefault();
+        useUi.getState().openOrder(useMarket.getState().selected);
+      }
+      if (e.key === "Escape") {
+        const ui = useUi.getState();
+        ui.openOrder(null);
+        ui.editPosition(null);
+        ui.editPending(null);
+        ui.setAskOneClick(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className="flex h-full flex-col overflow-y-auto md:overflow-hidden">
+      <TopBar />
+      {/* phones: panels keep a usable height and the page scrolls; wider screens: fixed grid */}
+      <div className="flex shrink-0 flex-col md:min-h-0 md:flex-1 md:shrink md:flex-row">
+        {/* on phones the one-click strip needs ~150px, so give the symbol list room above it */}
+        <aside className="h-80 shrink-0 border-b border-line md:h-auto md:w-72 md:border-b-0 md:border-r">
+          <MarketWatch />
+        </aside>
+        <main className="h-96 min-w-0 shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink">
+          <Chart />
+        </main>
+      </div>
+      <div className="h-64 shrink-0 border-t border-line">
+        <Toolbox />
+      </div>
+      <OrderModal />
+      <ModifyPositionDialog />
+      <ModifyOrderDialog />
+    </div>
+  );
+}

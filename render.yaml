@@ -1,0 +1,108 @@
+# Render blueprint. See docs/deploy-render.md.
+# Before the first sync: set `region` (the same everywhere, near your Supabase project) and the
+# site address in KT5_ALLOWED_ORIGINS. Values marked `sync: false` are asked for in the dashboard.
+envVarGroups:
+  - name: kt5-shared
+    envVars:
+      - key: KT5_ENV
+        value: prod
+      - key: KT5_JWT_SECRET
+        generateValue: true
+      # the exact address users open: change it if Render gives the web service another one
+      - key: KT5_ALLOWED_ORIGINS
+        value: '["https://kt5-web.onrender.com"]'
+      # no price gateway runs on Render; this only satisfies the start-up safety check
+      - key: KT5_GATEWAY_ALLOW_PLAINTEXT
+        value: "true"
+      # all services share the Supabase session pooler's connection limit
+      - key: KT5_DB_POOL_SIZE
+        value: "3"
+      - key: KT5_DB_MAX_OVERFLOW
+        value: "2"
+
+services:
+  - type: keyvalue
+    name: kt5-redis
+    region: singapore
+    plan: 256mb
+    maxmemoryPolicy: noeviction
+    persistenceMode: "off" # latest quotes and rate-limit counters only
+    # Only the machine running the price gateway may connect from outside. Put its public
+    # address here, not only in the dashboard: a later blueprint sync restores this list.
+    ipAllowList: []
+    #  - source: 203.0.113.4/32
+    #    description: price gateway
+
+  - type: web
+    name: kt5-web
+    runtime: docker
+    region: singapore
+    plan: 1c-2g
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: "off" # deploy a trading system deliberately, not on every push
+    numInstances: 1
+    envVars:
+      - fromGroup: kt5-shared
+      - key: KT5_DATABASE_URL
+        sync: false
+      - key: KT5_REDIS_URL
+        fromService: { type: keyvalue, name: kt5-redis, property: connectionString }
+      # check on the live site that the audit log shows real client addresses (deploy-render.md)
+      - key: KT5_TRUSTED_PROXY_HOPS
+        value: "1"
+
+  # exactly one of each worker: never scale these
+  - type: worker
+    name: kt5-trigger
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    dockerCommand: python -m app.engine.worker
+    autoDeployTrigger: "off"
+    numInstances: 1
+    envVars:
+      - fromGroup: kt5-shared
+      - key: KT5_DATABASE_URL
+        sync: false
+      - key: KT5_REDIS_URL
+        fromService: { type: keyvalue, name: kt5-redis, property: connectionString }
+
+  - type: worker
+    name: kt5-risk
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    dockerCommand: python -m app.risk.worker
+    autoDeployTrigger: "off"
+    numInstances: 1
+    envVars:
+      - fromGroup: kt5-shared
+      - key: KT5_DATABASE_URL
+        sync: false
+      - key: KT5_REDIS_URL
+        fromService: { type: keyvalue, name: kt5-redis, property: connectionString }
+
+  - type: worker
+    name: kt5-maintenance
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    dockerCommand: python -m app.maintenance
+    autoDeployTrigger: "off"
+    numInstances: 1
+    envVars:
+      - fromGroup: kt5-shared
+      - key: KT5_DATABASE_URL
+        sync: false
+      - key: KT5_REDIS_URL
+        fromService: { type: keyvalue, name: kt5-redis, property: connectionString }
+      - key: KT5_TICK_RETENTION_DAYS
+        value: "30" # raw ticks are the bulk of the database

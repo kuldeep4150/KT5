@@ -1,0 +1,184 @@
+import { useState } from "react";
+import { api } from "../api/client";
+import { Modal } from "../components/ui";
+import { Card, Confirm, ErrorText, FormFields, Table, why, useLoad } from "./common";
+import { all, diff, toValues, type Field, type Values } from "./forms";
+
+type Row = Record<string, any>;
+const int = (key: string, label: string, hint?: string): Field => ({ key, label, type: "int", hint });
+const dec = (key: string, label: string, nullable = false): Field => ({ key, label, type: "dec", nullable });
+const bool = (key: string, label: string): Field => ({ key, label, type: "bool" });
+const select = (key: string, label: string, options: string[]): Field => ({ key, label, type: "select", options });
+
+const SYMBOL_FIELDS: Field[] = [
+  int("spread_markup_points", "Spread markup (points)"), int("min_spread_points", "Minimum spread (points)"),
+  select("trade_mode", "Trade mode", ["FULL", "CLOSE_ONLY", "DISABLED"]), bool("is_active", "Active"),
+  dec("volume_min", "Min lots"), dec("volume_max", "Max lots"), dec("volume_step", "Lot step"), dec("margin_rate", "Margin rate"),
+  int("stops_level_points", "Stops level (points)"), int("freeze_level_points", "Freeze level (points)"),
+  int("max_deviation_points", "Default max deviation"), select("swap_mode", "Swap mode", ["POINTS", "MONEY_PER_LOT", "DISABLED"]),
+  dec("swap_long", "Swap long"), dec("swap_short", "Swap short"), int("triple_swap_day", "Triple swap day (1=Mon)"),
+  int("stale_after_ms", "Stale after (ms)"), dec("max_tick_jump_pct", "Spike threshold (%)"), int("spike_confirm_ticks", "Spike confirmations"),
+  { key: "source_symbol", label: "Feed symbol name", type: "text" }, { key: "description", label: "Description", type: "text" },
+];
+const GROUP_FIELDS: Field[] = [
+  int("default_leverage", "Default leverage"), int("max_leverage", "Max leverage"), dec("margin_call_level", "Margin call level (%)"),
+  dec("stop_out_level", "Stop-out level (%)"), dec("commission_per_lot", "Commission per lot / side"),
+  bool("negative_balance_protection", "Negative balance protection"), bool("forfeit_credit_on_stop_out", "Forfeit credit when protection applies"),
+];
+const OVERRIDE_FIELDS: Field[] = [
+  bool("enabled", "Symbol enabled"), { key: "spread_markup_points", label: "Spread markup (points)", type: "int", nullable: true },
+  dec("commission_per_lot", "Commission per lot", true), dec("swap_long", "Swap long", true), dec("swap_short", "Swap short", true),
+];
+
+/** Edit a row, show exactly what will change, then save. */
+function Editor({ title, fields, row, warning, onSave, onClose, whole = false, extra }: {
+  title: string; fields: Field[]; row: Row; warning: string; whole?: boolean; extra?: React.ReactNode;
+  onSave(body: Row): Promise<unknown>; onClose(): void;
+}) {
+  const [values, setValues] = useState<Values>(() => toValues(fields, row));
+  const [review, setReview] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const d = diff(fields, row, values);
+  const w = all(fields, values);
+  const errors = whole ? w.errors : d.errors;
+  const nothing = !whole && Object.keys(d.changes).length === 0;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await onSave(whole ? w.body : d.changes);
+      onClose();
+    } catch (e) {
+      setError(why(e));
+      setReview(false);
+    } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={title} onClose={onClose} width="max-w-2xl">
+      <FormFields fields={fields} values={values} onChange={(v) => { setValues(v); setReview(false); }} />
+      <ErrorText text={error || errors[0] || ""} />
+      {review && (
+        <div className="mt-2 rounded border border-warn p-2">
+          <b>Changes</b>
+          <ul>{Object.entries(d.changes).map(([k, v]) => <li key={k}>{fields.find((f) => f.key === k)?.label}: {String(row[k] ?? "inherit")} → <b>{String(v ?? "inherit")}</b></li>)}</ul>
+          <p className="text-warn">{warning}</p>
+        </div>
+      )}
+      <div className="mt-3 flex justify-between gap-2">
+        <span>{extra}</span>
+        <span className="flex gap-2">
+          <button className="btn" onClick={onClose}>Cancel</button>
+          {review
+            ? <button className="btn-primary" disabled={busy} onClick={save}>Confirm and save</button>
+            : <button className="btn-primary" disabled={nothing || errors.length > 0} onClick={() => setReview(true)}>Review changes</button>}
+        </span>
+      </div>
+    </Modal>
+  );
+}
+
+export function Symbols({ writer }: { writer: boolean }) {
+  const { data, error, reload } = useLoad<Row[]>("/api/v1/admin/instruments");
+  const [edit, setEdit] = useState<Row | null>(null);
+  return (
+    <Card title="Symbols">
+      <ErrorText text={error} />
+      <Table label="Symbols" head={["Symbol", "Markup", "Min spread", "Mode", "Lots", "Swap L / S", "Stale ms", "Spike %", "Active", ""]}>
+        {data?.map((i) => (
+          <tr key={i.id} className="hover:bg-raised/60"><td className="td"><b>{i.symbol}</b></td><td className="td">{i.spread_markup_points}</td>
+            <td className="td">{i.min_spread_points}</td><td className="td">{i.trade_mode}</td><td className="td">{i.volume_min}–{i.volume_max}</td>
+            <td className="td">{i.swap_long} / {i.swap_short}</td><td className="td">{i.stale_after_ms}</td><td className="td">{i.max_tick_jump_pct}</td>
+            <td className="td">{i.is_active ? "yes" : "no"}</td>
+            <td className="td"><button className="btn py-0" disabled={!writer} aria-label={`Edit ${i.symbol}`} onClick={() => setEdit(i)}>Edit</button></td></tr>
+        ))}
+      </Table>
+      {edit && <Editor title={`Symbol ${edit.symbol}`} fields={SYMBOL_FIELDS} row={edit} onClose={() => setEdit(null)}
+        warning="Applies to every client within seconds (feed settings within 30 s). A wider spread can trigger stop-losses and stop-outs on open positions."
+        onSave={async (body) => { await api.patch(`/api/v1/admin/instruments/${edit.id}`, body); reload(); }} />}
+    </Card>
+  );
+}
+
+export function Groups({ writer }: { writer: boolean }) {
+  const groups = useLoad<Row[]>("/api/v1/admin/groups");
+  const symbols = useLoad<Row[]>("/api/v1/admin/instruments");
+  const limits = useLoad<Row[]>("/api/v1/admin/limits");
+  const [edit, setEdit] = useState<Row | null>(null);
+  const [override, setOverride] = useState<{ group: Row; instrument: Row; row: Row; exists: boolean } | null>(null);
+  const [limit, setLimit] = useState<Row | null>(null);
+  const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<Row | null>(null);
+  const name = (list: Row[] | null, id: number | null, key: string) => (id === null ? "All" : (list?.find((x) => x.id === id)?.[key] ?? id));
+  const limitFields: Field[] = [
+    // empty = "All": a valid choice, sent as null
+    { ...select("group", "Group", ["", ...(groups.data?.map((g) => g.name) ?? [])]), nullable: true },
+    { ...select("symbol", "Symbol", ["", ...(symbols.data?.map((s) => s.symbol) ?? [])]), nullable: true },
+    dec("max_position_lots", "Max lots per position", true), dec("max_account_gross_lots", "Max lots per account + symbol", true),
+    { key: "max_open_positions", label: "Max open positions", type: "int", nullable: true }, dec("max_house_net_lots", "Max house net (standard lots)", true),
+    bool("is_active", "Active"),
+  ];
+  const act = (p: Promise<unknown>, after: () => void) => p.then(() => { setError(""); after(); }).catch((e) => setError(why(e)));
+  return (
+    <div className="space-y-3">
+      <ErrorText text={error || groups.error || limits.error || symbols.error} />
+      {groups.data?.map((g) => (
+        <Card key={g.id} title={`${g.name} (${g.currency})`} actions={
+          <span className="flex gap-2">
+            <select className="field w-auto" aria-label={`Add symbol override for ${g.name}`} value="" disabled={!writer}
+              onChange={(e) => {
+                const inst = symbols.data!.find((s) => String(s.id) === e.target.value)!;
+                const row = g.overrides.find((o: Row) => o.instrument_id === inst.id);
+                setOverride({ group: g, instrument: inst, row: row ?? { enabled: true }, exists: !!row });
+              }}>
+              <option value="">Symbol override…</option>
+              {symbols.data?.map((s) => <option key={s.id} value={s.id}>{s.symbol}</option>)}
+            </select>
+            <button className="btn" disabled={!writer} aria-label={`Edit group ${g.name}`} onClick={() => setEdit(g)}>Edit conditions</button>
+          </span>
+        }>
+          <p className="p-1 text-muted">Leverage 1:{g.default_leverage} (max 1:{g.max_leverage}) · margin call {g.margin_call_level}% · stop-out {g.stop_out_level}% · commission {g.commission_per_lot}</p>
+          {g.overrides.length > 0 && (
+            <Table label={`${g.name} overrides`} head={["Symbol", "Enabled", "Markup", "Commission", "Swap L / S"]}>
+              {g.overrides.map((o: Row) => (
+                <tr key={o.instrument_id}><td className="td">{o.symbol}</td><td className="td">{o.enabled ? "yes" : "no"}</td><td className="td">{o.spread_markup_points ?? "inherit"}</td>
+                  <td className="td">{o.commission_per_lot ?? "inherit"}</td><td className="td">{o.swap_long ?? "inherit"} / {o.swap_short ?? "inherit"}</td></tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+      ))}
+      <Card title="Exposure limits (the most specific row wins)" actions={
+        <button className="btn" disabled={!writer || !groups.data || !symbols.data} onClick={() => setLimit({ group: null, symbol: null, is_active: true })}>New limit</button>
+      }>
+        <Table label="Exposure limits" head={["Group", "Symbol", "Position", "Account", "Positions", "House net", "Active", ""]} empty={limits.data?.length === 0}>
+          {limits.data?.map((l) => (
+            <tr key={l.id}><td className="td">{name(groups.data, l.group_id, "name")}</td><td className="td">{name(symbols.data, l.instrument_id, "symbol")}</td>
+              <td className="td">{l.max_position_lots ?? "—"}</td><td className="td">{l.max_account_gross_lots ?? "—"}</td><td className="td">{l.max_open_positions ?? "—"}</td>
+              <td className="td">{l.max_house_net_lots ?? "—"}</td><td className="td">{l.is_active ? "yes" : "no"}</td>
+              <td className="td"><button className="btn py-0" disabled={!writer} aria-label={`Delete limit ${l.id}`} onClick={() => setRemoving(l)}>Delete</button></td></tr>
+          ))}
+        </Table>
+      </Card>
+      {removing && <Confirm title="Delete exposure limit" busy={false} onNo={() => setRemoving(null)}
+        lines={[`Group: ${name(groups.data, removing.group_id, "name")} · Symbol: ${name(symbols.data, removing.instrument_id, "symbol")}`]}
+        warning="New orders will no longer be checked against this limit."
+        onYes={() => act(api.del(`/api/v1/admin/limits/${removing.id}`), limits.reload).finally(() => setRemoving(null))} />}
+      {edit && <Editor title={`Group ${edit.name}`} fields={GROUP_FIELDS} row={edit} onClose={() => setEdit(null)}
+        warning="Applies to every account in the group. Raising margin levels can immediately trigger margin calls and stop-outs."
+        onSave={async (body) => { await api.patch(`/api/v1/admin/groups/${edit.id}`, body); groups.reload(); }} />}
+      {override && <Editor whole title={`${override.group.name} · ${override.instrument.symbol}`} fields={OVERRIDE_FIELDS} row={override.row} onClose={() => setOverride(null)}
+        warning="Empty fields inherit the symbol or group value. Disabling blocks new trades only; open positions stay closable."
+        onSave={async (body) => { await api.request("PUT", `/api/v1/admin/groups/${override.group.id}/symbols/${override.instrument.id}`, body); groups.reload(); }}
+        extra={override.exists && <button className="btn" onClick={() => act(api.del(`/api/v1/admin/groups/${override.group.id}/symbols/${override.instrument.id}`),
+          () => { setOverride(null); groups.reload(); })}>Remove override</button>} />}
+      {limit && <Editor whole title="Exposure limit" fields={limitFields} row={limit} onClose={() => setLimit(null)}
+        warning="Saving replaces any existing limit for the same group and symbol."
+        onSave={async ({ group, symbol, ...rest }) => {
+          await api.request("PUT", "/api/v1/admin/limits", { ...rest,
+            group_id: group ? groups.data!.find((g) => g.name === group)!.id : null,
+            instrument_id: symbol ? symbols.data!.find((s) => s.symbol === symbol)!.id : null });
+          limits.reload();
+        }} />}
+    </div>
+  );
+}

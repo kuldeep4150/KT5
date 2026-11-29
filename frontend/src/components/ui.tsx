@@ -1,0 +1,45 @@
+import type { ReactNode } from "react";
+import { D, isNum } from "../lib/num";
+
+export function Modal({ title, onClose, children, width = "max-w-md" }: {
+  title: string; onClose(): void; children: ReactNode; width?: string;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
+        className={`max-h-full w-full ${width} overflow-auto rounded border border-line bg-panel shadow-2xl`}>
+        <div className="flex items-center justify-between border-b border-line px-3 py-2">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <button className="px-2 text-muted hover:text-ink" aria-label="Close dialog" onClick={onClose}>✕</button>
+        </div>
+        <div className="p-3">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** A decimal input with -/+ buttons. `onStep` decides the new value. */
+export function Stepper({ label, value, onChange, onStep, placeholder }: {
+  label: string; value: string; onChange(v: string): void; onStep(dir: 1 | -1): void; placeholder?: string;
+}) {
+  const bad = value !== "" && (!isNum(value) || D(value).lte(0));
+  return (
+    <label className="block">
+      <span className="mb-1 block text-muted">{label}</span>
+      <span className="flex">
+        <button type="button" className="btn rounded-r-none" aria-label={`Decrease ${label}`} onClick={() => onStep(-1)}>−</button>
+        <input className={`field rounded-none text-center ${bad ? "border-down" : ""}`} inputMode="decimal"
+          aria-label={label} placeholder={placeholder} value={value}
+          onChange={(e) => onChange(e.target.value.replace(",", "."))} />
+        <button type="button" className="btn rounded-l-none" aria-label={`Increase ${label}`} onClick={() => onStep(1)}>+</button>
+      </span>
+    </label>
+  );
+}
+
+/** Step a price by one pip; an empty field starts from `seed`. */
+export function stepPrice(value: string, dir: 1 | -1, seed: string, digits: number): string {
+  if (!isNum(value)) return D(seed).toFixed(digits);
+  const pip = D(10).pow(-digits).times(digits === 3 || digits === 5 ? 10 : 1);
+  return D(value).plus(pip.times(dir)).toFixed(digits);
+}
