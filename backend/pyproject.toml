@@ -1,0 +1,63 @@
+[project]
+name = "kt5-backend"
+version = "0.1.0"
+description = "KT5 trading platform: market gateway, B-book engine, ledger, risk, API"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "starlette>=0.40",  # app/web.py uses it directly
+    "uvicorn[standard]>=0.32",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30",
+    "alembic>=1.14",
+    "pydantic[email]>=2.9",  # EmailStr
+    "pydantic-settings>=2.6",
+    "redis>=5.2",
+    "pyjwt>=2.10",
+    "argon2-cffi>=23.1",
+    "orjson>=3.10",
+    "websockets>=13",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "httpx>=0.28",
+    "fakeredis>=2.26",
+    "psycopg2-binary>=2.9",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]  # flat layout: without this, alembic/scripts/tests make the build fail
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "db: requires a migrated PostgreSQL (KT5_TEST_DATABASE_URL)",
+    "e2e: starts the real processes against a throw-away database (KT5_TEST_DATABASE_URL)",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["alembic/versions"]  # generated DDL
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency-injection idiom evaluates these in signatures by design
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "app.api.deps.require_roles"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]  # long literal fixtures/assertions read better unwrapped

@@ -1,0 +1,11 @@
+{
+  "_comment": "LOCAL DEVELOPMENT ONLY. dev_stack.py copies this to dev_seed.json (not committed) and fills in random passwords.",
+  "email": "demo@example.com",
+  "password": "",
+  "full_name": "Demo Trader",
+  "admin": {
+    "email": "admin@example.com",
+    "password": "",
+    "full_name": "Demo Admin"
+  }
+}
