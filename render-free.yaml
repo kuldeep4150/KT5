@@ -1,0 +1,55 @@
+# Render blueprint for the FREE plan: demo and testing only. See docs/deploy-render.md.
+# Use it by setting the Blueprint path to render-free.yaml when creating the Blueprint.
+#
+# Render's free plan has no background workers, so only the website runs there. The price gateway
+# and the trigger, risk and maintenance workers run on a Windows PC ("Start KT5 services.cmd"),
+# which must stay on. Free web services sleep after 15 idle minutes and a free Key Value store
+# loses its data on restart. Do not use this with real money.
+envVarGroups:
+  - name: kt5-shared
+    envVars:
+      - key: KT5_ENV
+        value: prod
+      - key: KT5_JWT_SECRET
+        generateValue: true
+      # the exact address users open: change it if Render gives the web service another one
+      - key: KT5_ALLOWED_ORIGINS
+        value: '["https://kt5-web.onrender.com"]'
+      # no price gateway runs on Render; this only satisfies the start-up safety check
+      - key: KT5_GATEWAY_ALLOW_PLAINTEXT
+        value: "true"
+      # the website and the PC's programs share the Supabase session pooler's connection limit
+      - key: KT5_DB_POOL_SIZE
+        value: "3"
+      - key: KT5_DB_MAX_OVERFLOW
+        value: "2"
+
+services:
+  - type: keyvalue
+    name: kt5-redis
+    region: singapore
+    plan: free
+    maxmemoryPolicy: noeviction
+    persistenceMode: "off"
+    # Add the PC's public address in the dashboard (Info > Networking). If you change this file
+    # later, add it here too: a blueprint sync restores this list.
+    ipAllowList: []
+
+  - type: web
+    name: kt5-web
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - fromGroup: kt5-shared
+      - key: KT5_DATABASE_URL
+        sync: false
+      - key: KT5_REDIS_URL
+        fromService: { type: keyvalue, name: kt5-redis, property: connectionString }
+      # check on the live site that the audit log shows real client addresses (deploy-render.md)
+      - key: KT5_TRUSTED_PROXY_HOPS
+        value: "1"
