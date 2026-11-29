@@ -85,6 +85,7 @@ async def specs(request: Request) -> list[dict[str, object]]:
     return [{"symbol": sym, "description": i.description, "digits": i.digits, "point": num(i.point),
              "contract_size": num(i.contract_size), "volume_min": num(i.volume_min), "volume_max": num(i.volume_max),
              "volume_step": num(i.volume_step), "stops_level_points": i.stops_level_points,
+             "max_deviation_points": i.max_deviation_points,
              "base_currency": i.base_currency, "profit_currency": i.profit_currency,
              "margin_currency": i.margin_currency, "trade_mode": i.trade_mode.value,
              "spread_markup_points": tradable[sym].markup_points}

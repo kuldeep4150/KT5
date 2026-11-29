@@ -10,6 +10,7 @@ export interface Quote {
 export interface Spec {
   symbol: string; description: string; digits: number; point: string; contract_size: string;
   volume_min: string; volume_max: string; volume_step: string; stops_level_points: number;
+  max_deviation_points: number;
   base_currency: string; profit_currency: string; margin_currency: string; trade_mode: string;
 }
 export interface Bar { t: number; o: string; h: string; l: string; c: string; v: number }

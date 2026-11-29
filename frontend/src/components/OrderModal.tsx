@@ -57,7 +57,7 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
   const [price, setPrice] = useState("");
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");
-  const [deviation, setDeviation] = useState("20");
+  const [deviation, setDeviation] = useState(""); // empty = the symbol's own default, applied by the server
   const [tif, setTif] = useState<"GTC" | "DAY">("GTC");
   const pending = tab === "pending";
 
@@ -150,7 +150,8 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
             </label>
           ) : (
             <label><span className="mb-1 block text-muted">Max deviation (points)</span>
-              <input className="field" inputMode="numeric" value={deviation} onChange={(e) => setDeviation(e.target.value.replace(/\D/g, ""))} />
+              <input className="field" inputMode="numeric" value={deviation} placeholder={`${spec.max_deviation_points ?? "symbol"} (default)`}
+                onChange={(e) => setDeviation(e.target.value.replace(/\D/g, ""))} />
             </label>
           )}
         </div>

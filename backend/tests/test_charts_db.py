@@ -103,6 +103,7 @@ async def test_specs_list_tradable_symbols(env):  # noqa: F811
         rows = (await c.get("/api/v1/market/specs")).json()
     eur = next(r for r in rows if r["symbol"] == "EURUSD")
     assert (eur["digits"], eur["contract_size"], eur["volume_min"], eur["volume_step"]) == (5, "100000", "0.01", "0.01")
+    assert eur["max_deviation_points"] == 50  # the order window shows the default it will get
     assert eur["spread_markup_points"] == 10 and eur["trade_mode"] == "FULL"
 
 
