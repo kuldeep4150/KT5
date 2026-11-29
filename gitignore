@@ -1,0 +1,33 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+dist/
+*.ex5
+bridge/compile.log
+
+# production settings and certificates
+infra/.env.prod
+infra/certs/
+backups/
+*.egg-info/
+
+# secrets and local settings: only the *.example files are committed
+backend/scripts/dev_seed.json
+infra/*.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.crt
+*.dump
+*.log
+.claude/settings.local.json
+
+# clean copy for uploading through the GitHub website
+upload/

@@ -1,0 +1,17 @@
+# Used by the images built from the repository root (infra web image and Dockerfile.render):
+# send only what they copy.
+*
+!frontend/
+!infra/nginx/
+!backend/
+frontend/node_modules/
+frontend/dist/
+backend/.venv/
+backend/tests/
+backend/scripts/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.ruff_cache/
+**/*.egg-info/
+**/.env
