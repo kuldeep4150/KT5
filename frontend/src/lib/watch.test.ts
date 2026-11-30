@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cleanLists, dayChange, previousClose, toggle, visibleSymbols } from "./watch";
+import { add, cleanLists, cleanMain, dayChange, members, move, previousClose, remove, visibleSymbols, type Watchlists } from "./watch";
 
 const day = 86_400;
 const bar = (t: number, c: string) => ({ t, o: c, h: c, l: c, c, v: 1 });
+const all = ["EURUSD", "XAUUSD", "BTCUST"];
+const empty: Watchlists = { main: cleanMain(null), lists: cleanLists(null) };
 
 describe("watchlist", () => {
   it("measures the change from the last close before today (UTC)", () => {
@@ -21,19 +23,44 @@ describe("watchlist", () => {
   });
 
   it("shows a personal list, and searches every tradable symbol", () => {
-    const all = ["EURUSD", "XAUUSD", "BTCUST"];
-    const lists = [["XAUUSD", "GONE"], [], []];
+    const w = { ...empty, lists: [["XAUUSD", "GONE"], [], []] };
     const about = (s: string) => (s === "XAUUSD" ? "Gold" : s);
-    expect(visibleSymbols(all, lists, 0, "", about)).toEqual(all);
-    expect(visibleSymbols(all, lists, 1, "", about)).toEqual(["XAUUSD"]);
-    expect(visibleSymbols(all, lists, 2, "gold", about)).toEqual(["XAUUSD"]);
-    expect(visibleSymbols(all, lists, 1, "usd", about)).toEqual(["EURUSD", "XAUUSD"]);
+    expect(visibleSymbols(all, w, 0, "", about)).toEqual(all);
+    expect(visibleSymbols(all, w, 1, "", about)).toEqual(["XAUUSD"]);
+    expect(visibleSymbols(all, w, 2, "gold", about)).toEqual(["XAUUSD"]);
+    expect(visibleSymbols(all, w, 1, "usd", about)).toEqual(["EURUSD", "XAUUSD"]);
   });
 
-  it("adds, removes and repairs stored lists", () => {
-    const one = toggle(cleanLists(null), 0, "EURUSD");
-    expect(one).toEqual([["EURUSD"], [], []]);
-    expect(toggle(one, 0, "EURUSD")).toEqual([[], [], []]);
-    expect(cleanLists([["A", 5], "x"])).toEqual([["A"], [], []]);
+  it("deletes from the first list and adds back; a new symbol appears by itself", () => {
+    const hidden = remove(empty, 0, "XAUUSD");
+    expect(members(all, hidden, 0)).toEqual(["EURUSD", "BTCUST"]);
+    expect(members([...all, "NEW"], hidden, 0)).toEqual(["EURUSD", "BTCUST", "NEW"]);
+    expect(members(all, add(hidden, 0, "XAUUSD"), 0)).toEqual(all);
+  });
+
+  it("puts an added symbol at the end of an arranged list", () => {
+    const arranged = move(all, empty, 0, "BTCUST", -1); // EUR, BTC, XAU
+    const back = add(remove(arranged, 0, "EURUSD"), 0, "EURUSD");
+    expect(members(all, back, 0)).toEqual(["BTCUST", "XAUUSD", "EURUSD"]);
+  });
+
+  it("adds, removes and moves in a personal list without duplicates", () => {
+    let w = add(add(add(empty, 1, "EURUSD"), 1, "XAUUSD"), 1, "EURUSD");
+    expect(members(all, w, 1)).toEqual(["EURUSD", "XAUUSD"]);
+    w = move(all, w, 1, "XAUUSD", -1);
+    expect(members(all, w, 1)).toEqual(["XAUUSD", "EURUSD"]);
+    expect(move(all, w, 1, "XAUUSD", -1)).toBe(w); // already at the top
+    expect(members(all, remove(w, 1, "XAUUSD"), 1)).toEqual(["EURUSD"]);
+    expect(members(all, w, 0)).toEqual(all); // the other lists are untouched
+  });
+
+  it("moves past a symbol this account cannot trade", () => {
+    const w = { ...empty, lists: [["EURUSD", "GONE", "XAUUSD"], [], []] };
+    expect(move(all, w, 1, "XAUUSD", -1).lists[0]).toEqual(["XAUUSD", "GONE", "EURUSD"]);
+  });
+
+  it("repairs whatever was stored", () => {
+    expect(cleanLists([["A", 5, "A"], "x"])).toEqual([["A"], [], []]);
+    expect(cleanMain({ hidden: "x", order: ["B", 1] })).toEqual({ hidden: [], order: ["B"] });
   });
 });

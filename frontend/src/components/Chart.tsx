@@ -10,6 +10,7 @@ import { macd, rsi, sma, type Series } from "../lib/indicators";
 import { buildLines, dragResult, type ChartLine, type LineKind } from "../lib/lines";
 import { roundPrice } from "../lib/num";
 import { journal } from "../store/journal";
+import { rightRoom, useChartView } from "../store/chartView";
 import { useMarket } from "../store/market";
 import { cssColor, useTheme } from "../store/theme";
 import { useTrading } from "../store/trading";
@@ -40,7 +41,24 @@ const mainPoint = (b: Bar, style: Style) =>
   style === "line" ? { time: ts(b.t), value: Number(b.c) }
     : { time: ts(b.t), open: Number(b.o), high: Number(b.h), low: Number(b.l), close: Number(b.c) };
 
+/** Put the switches into effect. With auto scroll on, the view returns to the newest candle. */
+function applyView(c: IChartApi) {
+  const { autoScroll, shift } = useChartView.getState();
+  const scale = c.timeScale();
+  const room = rightRoom(shift, scale.width(), scale.options().barSpacing);
+  scale.applyOptions({ rightOffset: room, shiftVisibleRangeOnNewBar: autoScroll });
+  if (autoScroll) scale.scrollToPosition(room, false);
+}
+
+/** On each price: come back to the newest candle if the view has been moved away from it. */
+function follow(c: IChartApi) {
+  const scale = c.timeScale();
+  const room = scale.options().rightOffset;
+  if (useChartView.getState().autoScroll && Math.abs(scale.scrollPosition() - room) > 0.5) scale.scrollToPosition(room, false);
+}
+
 export default function Chart() {
+  const { autoScroll, shift, toggle } = useChartView();
   const symbol = useMarket((s) => s.selected);
   const digits = useMarket((s) => s.specs[s.selected]?.digits);
   const [tf, setTf] = useState<Timeframe>("M5");
@@ -120,7 +138,8 @@ export default function Chart() {
           bars = r.bars;
           series.setData(bars.map((b) => mainPoint(b, style)) as never);
           indicators();
-          c.timeScale().scrollToRealTime();
+          applyView(c);
+          if (!useChartView.getState().autoScroll) c.timeScale().scrollToRealTime(); // a new chart starts at the present
           ready = true;
           setStatus(bars.length ? "" : "No history yet");
         })
@@ -138,6 +157,7 @@ export default function Chart() {
       else bars.push(next);
       series.update(mainPoint(next, style) as never);
       indicators();
+      follow(c);
       setStatus("");
     });
 
@@ -150,6 +170,16 @@ export default function Chart() {
       c.remove();
     };
   }, [symbol, tf, style, show, digits, mode]);
+
+  // flipping a switch moves the chart already on screen
+  useEffect(() => {
+    const c = chart.current;
+    if (!c) return;
+    applyView(c);
+    // switching the shift must show at once, also with auto scroll off
+    if (!useChartView.getState().autoScroll) c.timeScale().scrollToPosition(c.timeScale().options().rightOffset, false);
+  }, [shift]);
+  useEffect(() => { if (chart.current) applyView(chart.current); }, [autoScroll]);
 
   useTradeLines(box, chart, main, symbol, digits, `${symbol}|${tf}|${style}|${show.ma}|${show.rsi}|${show.macd}|${digits}|${mode}`);
 
@@ -169,12 +199,37 @@ export default function Chart() {
             {k === "ma" ? "MA 20" : k === "rsi" ? "RSI 14" : "MACD"}
           </label>
         ))}
+        <span className="ml-2 flex gap-1" role="group" aria-label="Chart scrolling">
+          <ScrollButton label="Auto Scroll" hint="keep the newest candle in view" on={autoScroll} onClick={() => toggle("autoScroll")}>
+            {/* arrow running into the right edge */}
+            <path d="M14.5 2v12M7 8h6M10.5 5.5 13 8l-2.5 2.5" />
+          </ScrollButton>
+          <ScrollButton label="Chart Shift" hint="leave room to the right of the newest candle" on={shift} onClick={() => toggle("shift")}>
+            {/* arrow pulling the candles away from the right edge */}
+            <path d="M8.5 2v12M15 8H10M12.5 5.5 10 8l2.5 2.5" />
+          </ScrollButton>
+        </span>
         <span className="ml-auto text-muted">{status || "Bid · UTC"}</span>
       </div>
       <div ref={box} className="min-h-0 flex-1" data-testid="chart" />
       {show.rsi && <div className="relative h-20 shrink-0 border-t border-line"><span className="absolute left-1 top-0 z-10 text-muted">RSI 14</span><div ref={rsiBox} className="h-full" /></div>}
       {show.macd && <div className="relative h-20 shrink-0 border-t border-line"><span className="absolute left-1 top-0 z-10 text-muted">MACD 12 26 9</span><div ref={macdBox} className="h-full" /></div>}
     </div>
+  );
+}
+
+function ScrollButton({ label, hint, on, onClick, children }: {
+  label: string; hint: string; on: boolean; onClick(): void; children: React.ReactNode;
+}) {
+  return (
+    <button type="button" aria-label={label} aria-pressed={on} title={`${label}: ${hint}`} onClick={onClick}
+      className={`rounded border px-1 py-0.5 ${on ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink"}`}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+        {/* two small candles */}
+        <path d="M2 4v8M5 3v8" /><path d="M1 6h2v4H1zM4 5h2v4H4z" fill="currentColor" stroke="none" />
+        {children}
+      </svg>
+    </button>
   );
 }
 

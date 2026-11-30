@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { exactVolume, splitPrice, stepVolume } from "../lib/num";
-import { dayChange, LISTS, visibleSymbols } from "../lib/watch";
+import { dayChange, LISTS, members, visibleSymbols } from "../lib/watch";
 import { useMarket, type LiveQuote } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
@@ -15,24 +15,42 @@ export default function MarketWatch() {
   const specs = useMarket((s) => s.specs);
   const selected = useMarket((s) => s.selected);
   const q = useMarket((s) => s.quotes[s.selected]);
-  const { lists, active, show } = useWatch();
+  const { main, lists, active, show, add, restore } = useWatch();
   const [search, setSearch] = useState("");
-  const shown = visibleSymbols(symbols, lists, active, search, (s) => specs[s]?.description ?? "");
+  const [editing, setEditing] = useState(false);
+  const shown = visibleSymbols(symbols, { main, lists }, active, search, (s) => specs[s]?.description ?? "");
+  const absent = symbols.filter((s) => !members(symbols, { main, lists }, active).includes(s));
 
   return (
     <div className="flex h-full flex-col bg-panel">
-      <div className="shrink-0 border-b border-line p-2">
+      <div className="flex shrink-0 gap-1.5 border-b border-line p-2">
         <input className="field" type="search" aria-label="Search symbols" placeholder="Search symbols…"
           value={search} onChange={(e) => setSearch(e.target.value)} />
+        <button type="button" className={`btn shrink-0 ${editing ? "border-accent bg-accent/15" : ""}`} aria-pressed={editing}
+          title="Delete and arrange symbols" onClick={() => { setEditing(!editing); setSearch(""); }}>
+          {editing ? "Done" : "Edit"}
+        </button>
       </div>
       <ul className="min-h-0 flex-1 overflow-auto" aria-label="Market Watch">
-        {shown.map((s) => <Row key={s} symbol={s} />)}
+        {shown.map((s, i) => <Row key={s} symbol={s} editing={editing && !search}
+          first={i === 0} last={i === shown.length - 1} />)}
         {shown.length === 0 && (
           <li className="p-4 text-center text-muted">
-            {search ? "No symbol matches" : active ? "This list is empty. Search for a symbol, then add it with ☆." : "No symbols"}
+            {search ? "No symbol matches" : symbols.length ? "This list is empty. Add a symbol below." : "No symbols"}
           </li>
         )}
       </ul>
+      {/* as in MT5: the bottom line of the list adds a symbol */}
+      <div className="flex shrink-0 gap-1.5 border-t border-line px-2 py-1">
+        <select className="field py-0.5" aria-label={`Add symbol to ${LISTS[active]}`} value="" disabled={!absent.length}
+          onChange={(e) => { if (e.target.value) { add(active, e.target.value); setSearch(""); } }}>
+          <option value="">{absent.length ? "+ Add symbol…" : "All symbols are in this list"}</option>
+          {absent.map((s) => <option key={s} value={s}>{s} — {specs[s]?.description}</option>)}
+        </select>
+        {editing && active === 0 && (
+          <button type="button" className="btn shrink-0 py-0.5" title="Show every symbol in the standard order" onClick={restore}>Reset</button>
+        )}
+      </div>
       <div role="tablist" aria-label="Watchlists" className="flex shrink-0 border-t border-line">
         {LISTS.map((name, i) => (
           <button key={name} role="tab" aria-selected={active === i} className={`tab flex-1 ${active === i ? "tab-on" : ""}`}
@@ -46,7 +64,7 @@ export default function MarketWatch() {
   );
 }
 
-function Row({ symbol: s }: { symbol: string }) {
+function Row({ symbol: s, editing, first, last }: { symbol: string; editing: boolean; first: boolean; last: boolean }) {
   const q = useMarket((st) => st.quotes[s]);
   const spec = useMarket((st) => st.specs[s]);
   const selected = useMarket((st) => st.selected === s);
@@ -77,11 +95,11 @@ function Row({ symbol: s }: { symbol: string }) {
         </div>
       </div>
       {/* actions: on the chosen row, on hover, and whenever the keyboard is inside the row */}
-      <div className={`mt-1 items-center gap-1 ${selected ? "flex" : "hidden group-focus-within:flex group-hover:flex"}`}
+      <div className={`mt-1 items-center gap-1 ${editing || selected ? "flex" : "hidden group-focus-within:flex group-hover:flex"}`}
         onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-        <Actions symbol={s} />
+        {editing ? <Arrange symbol={s} first={first} last={last} /> : <Actions symbol={s} />}
       </div>
-      {selected && (
+      {selected && !editing && (
         <dl className="mt-1 flex justify-between gap-2 text-[11px]" aria-label={`${s} market details`}>
           {([["Bid", q?.b], ["Ask", q?.a], ["Spread", q?.sp], ["High", q?.h], ["Low", q?.l]] as const).map(([k, v]) => (
             <div key={k}><dt className="text-muted">{k}</dt><dd>{v ?? "—"}</dd></div>
@@ -95,7 +113,7 @@ function Row({ symbol: s }: { symbol: string }) {
 function Actions({ symbol: s }: { symbol: string }) {
   const openOrder = useUi((st) => st.openOrder);
   const login = useTrading((st) => st.login);
-  const { lists, active, toggle } = useWatch();
+  const { lists, active, toggle, remove } = useWatch();
   const [choosing, setChoosing] = useState(false);
   const open = (side: "BUY" | "SELL") => { useMarket.getState().select(s); openOrder(s, side); };
 
@@ -115,11 +133,25 @@ function Actions({ symbol: s }: { symbol: string }) {
         ))}
         <button className="btn px-1.5 py-0" aria-label={`Add ${s} to a list`} aria-expanded={choosing} title="Add to a list"
           onClick={() => setChoosing(!choosing)}>{lists.some((l) => l.includes(s)) ? "★" : "☆"}</button>
-        {active > 0 && lists[active - 1].includes(s) && (
-          <button className="btn px-1.5 py-0" aria-label={`Remove ${s} from ${LISTS[active]}`} title="Remove from this list"
-            onClick={() => toggle(active, s)}>✕</button>
+        {(active === 0 || lists[active - 1].includes(s)) && (
+          <button className="btn px-1.5 py-0" aria-label={`Delete ${s} from ${LISTS[active]}`} title="Delete from this list"
+            onClick={() => remove(active, s)}>✕</button>
         )}
       </span>
+    </>
+  );
+}
+
+/** Edit mode: move a symbol up or down, or delete it from the list. */
+function Arrange({ symbol: s, first, last }: { symbol: string; first: boolean; last: boolean }) {
+  const tradable = useMarket((st) => st.symbols);
+  const { active, move, remove } = useWatch();
+  return (
+    <>
+      <button className="btn px-3 py-0" aria-label={`Move ${s} up`} disabled={first} onClick={() => move(tradable, active, s, -1)}>▲</button>
+      <button className="btn px-3 py-0" aria-label={`Move ${s} down`} disabled={last} onClick={() => move(tradable, active, s, 1)}>▼</button>
+      <button className="btn ml-auto py-0 text-down" aria-label={`Delete ${s} from ${LISTS[active]}`}
+        onClick={() => remove(active, s)}>✕ Delete</button>
     </>
   );
 }
