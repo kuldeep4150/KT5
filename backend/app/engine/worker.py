@@ -105,10 +105,10 @@ class TriggerWorker:
             select(Order.ticket).join(TradingAccount, TradingAccount.login == Order.account_login).where(
                 Order.instrument_id == instrument_id, Order.state == OrderState.PLACED,
                 TradingAccount.group_id == group_id,
-                or_(and_(Order.order_type == OrderType.BUY_LIMIT, Order.price_trigger >= ask),
-                    and_(Order.order_type == OrderType.SELL_LIMIT, Order.price_trigger <= bid),
-                    and_(Order.order_type == OrderType.BUY_STOP, Order.price_trigger <= ask),
-                    and_(Order.order_type == OrderType.SELL_STOP, Order.price_trigger >= bid)))
+                or_(and_(Order.order_type == OrderType.BUY_LIMIT, Order.price_trigger >= min(asks)),
+                    and_(Order.order_type == OrderType.SELL_LIMIT, Order.price_trigger <= max(bids)),
+                    and_(Order.order_type == OrderType.BUY_STOP, Order.price_trigger <= max(asks)),
+                    and_(Order.order_type == OrderType.SELL_STOP, Order.price_trigger >= min(bids))))
             .order_by(Order.ticket))).all()
         return list(stops), list(pendings)
 
@@ -172,7 +172,7 @@ class TriggerWorker:
                 if await self._run(self.engine.trigger_stop, position_ticket=ticket, seen=priced) is not None:
                     done += 1
             for ticket in pendings:
-                if await self._run(self.engine.trigger_pending, order_ticket=ticket) is not None:
+                if await self._run(self.engine.trigger_pending, order_ticket=ticket, seen=priced) is not None:
                     done += 1
         return done, unpriced or self._failed
 

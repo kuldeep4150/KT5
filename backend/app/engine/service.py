@@ -3,9 +3,9 @@
 Execution model
 * Market orders fill server-side at the CURRENT executable, group-priced quote
   (PriceService.executable): BUY at ask, SELL at bid; closing a BUY at bid, a SELL
-  at ask. A triggered SL/TP fills at its SET level, even if the market has moved
-  past it (the company carries the difference; the quote is stored on the deal).
-  Triggered pending orders fill at the market price; their slippage is recorded.
+  at ask. A triggered SL/TP or pending order fills at its SET price, even if the
+  market has moved past it (the company carries the difference; the quote that
+  reached it is stored on the deal).
 * Each request is ONE transaction: the caller commits, and only then is the result
   returned to the client. Nothing is confirmed before the commit.
 * Lock order is always: trading account row -> position/order row. Client actions,
@@ -383,9 +383,10 @@ class TradingEngine:
     # ================================================================ fills
     async def _fill_open(self, s: AsyncSession, ctx: _Ctx, order: Order, side: Side, volume: Decimal,
                          q: PricedQuote, reason: TradeReason, sl: Decimal | None, tp: Decimal | None,
-                         requested: Decimal | None) -> ExecResult:
+                         requested: Decimal | None, at_price: Decimal | None = None) -> ExecResult:
         now = self.clock()
-        price = open_price(side, q.bid, q.ask)
+        # `at_price`: a pending order's own price (guaranteed); otherwise the market
+        price = open_price(side, q.bid, q.ask) if at_price is None else at_price
         if (breach := await self._check_exposure(s, ctx, side, volume)) is not None:
             raise self._fail(order, "EXPOSURE_LIMIT", breach)
         checked = await self._check_margin(s, ctx, side, volume, price)
@@ -668,9 +669,11 @@ class TradingEngine:
         return Estimate(symbol, fill, live, await self._check_margin(s, ctx, side, volume, fill))
 
     # ================================================================ worker entry points
-    async def trigger_pending(self, s: AsyncSession, *, order_ticket: int) -> ExecResult | None:
-        """Fill a pending order whose trigger is crossed NOW (re-checked under lock).
-        Returns None if there's nothing to do (already handled, price moved back, no live price)."""
+    async def trigger_pending(self, s: AsyncSession, *, order_ticket: int,
+                              seen: Sequence[tuple[datetime, PricedQuote]] = ()) -> ExecResult | None:
+        """Fill, at its set price, a pending order whose price is reached now or was reached by one
+        of the `seen` quotes since the order was last changed. Re-checked under lock.
+        Returns None if there's nothing to do (already handled, not reached, no live price)."""
         login = await s.scalar(select(Order.account_login).where(Order.ticket == order_ticket))
         if login is None:
             return None
@@ -683,8 +686,15 @@ class TradingEngine:
             q = self._quote(ctx)
         except ApiError:
             return None  # no live price: try again on a later tick
-        if not pending_triggered(o.order_type, o.price_trigger, q.bid, q.ask):  # type: ignore[arg-type]
-            return None
+        since = o.updated_at + SEEN_MARGIN  # a quote from before this price was set must never count
+        for at, old in seen:
+            if (at > since and (o.expiration_at is None or at <= o.expiration_at)
+                    and pending_triggered(o.order_type, o.price_trigger, old.bid, old.ask)):  # type: ignore[arg-type]
+                q = old  # the quote that reached it: checked against and kept on the deal
+                break
+        else:
+            if not pending_triggered(o.order_type, o.price_trigger, q.bid, q.ask):  # type: ignore[arg-type]
+                return None
         if not await self._market_open(s, ctx):
             return None  # outside the trading session: the order waits for the next session
         o.triggered_at = self.clock()
@@ -694,7 +704,8 @@ class TradingEngine:
         if check_stops(side, o.sl, o.tp, close_price(side, q.bid, q.ask), ctx.stops) is not None:
             # the market gapped through the order's own SL/TP: filling would close it at once
             raise self._fail(o, "INVALID_STOPS", "market gapped past the order's SL/TP")
-        return await self._fill_open(s, ctx, o, side, o.volume_initial, q, o.reason, o.sl, o.tp, o.price_trigger)
+        return await self._fill_open(s, ctx, o, side, o.volume_initial, q, o.reason, o.sl, o.tp, o.price_trigger,
+                                     at_price=o.price_trigger)
 
     async def trigger_stop(self, s: AsyncSession, *, position_ticket: int,
                            seen: Sequence[tuple[datetime, PricedQuote]] = ()) -> ExecResult | None:

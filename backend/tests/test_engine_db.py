@@ -287,7 +287,7 @@ async def test_modify_position_stops(env):
 
 
 # ------------------------------------------------------------------ pending orders + worker
-async def test_buy_limit_waits_then_fills_at_market_via_worker(env):
+async def test_buy_limit_waits_then_fills_at_its_set_price_via_worker(env):
     login = await env.account()
     err = await _reject(env.order(login, OrderType.BUY_LIMIT, "1", price=D("1.08100")))
     assert err.code == "INVALID_PRICE"  # a buy limit must be below the ask
@@ -302,7 +302,8 @@ async def test_buy_limit_waits_then_fills_at_market_via_worker(env):
     async with env.sm() as s:
         pos = await s.scalar(select(Position).where(Position.opening_order_ticket == r.order_ticket))
         deal = await s.scalar(select(Deal).where(Deal.order_ticket == r.order_ticket))
-    assert pos.price_open == D("1.07897") and deal.slippage_points == D("-3")  # filled 3 points better
+    assert pos.price_open == D("1.07900") and deal.slippage_points == D("0")  # not the better market price
+    assert deal.quote_ask == D("1.07897")
 
 
 async def test_triggered_pending_without_margin_is_rejected_not_filled(env):
@@ -395,6 +396,35 @@ async def test_a_level_reached_for_a_moment_still_closes_at_that_level(env, sl, 
                                                  Deal.entry == DealEntry.OUT))
     assert deal.quote_bid == D(spike[0]) - D("0.00005")  # the quote that reached it
     assert not worker._seen
+
+
+@pytest.mark.parametrize(("otype", "price", "spike"), [
+    (OrderType.BUY_LIMIT, "1.07500", ("1.07400", "1.07402")),
+    (OrderType.SELL_LIMIT, "1.08500", ("1.08600", "1.08602")),
+    (OrderType.BUY_STOP, "1.08500", ("1.08600", "1.08602")),
+    (OrderType.SELL_STOP, "1.07500", ("1.07400", "1.07402")),
+])
+async def test_a_pending_price_reached_for_a_moment_fills_at_that_price(env, otype, price, spike):
+    worker = TriggerWorker(env.sm, env.engine, env.cache, lambda: env.table, touch=True)
+    login = await env.account()
+    r = await env.order(login, otype, "0.1", price=D(price))
+    await asyncio.sleep(1.2)  # past the clock margin
+    env.tick("EURUSD", *spike)
+    env.tick("EURUSD", "1.08000", "1.08002")  # back before the worker looks
+    await worker.process_batch({"EURUSD"})
+    order = await env.get(Order, r.order_ticket)
+    assert (order.state, order.price_fill) == (OrderState.FILLED, D(price))
+
+
+async def test_prices_from_before_a_pending_price_was_set_never_fill_it(env):
+    worker = TriggerWorker(env.sm, env.engine, env.cache, lambda: env.table, touch=True)
+    login = await env.account()
+    r = await env.order(login, OrderType.BUY_LIMIT, "0.1", price=D("1.07000"))
+    env.tick("EURUSD", "1.07400", "1.07402")
+    env.tick("EURUSD", "1.08000", "1.08002")
+    await env.tx(env.engine.modify_order, login=login, ticket=r.order_ticket, price=D("1.07500"), sl=None, tp=None)
+    await worker.process_symbol("EURUSD")
+    assert (await env.get(Order, r.order_ticket)).state == OrderState.PLACED
 
 
 async def test_prices_from_before_a_level_was_set_never_close_it(env):
