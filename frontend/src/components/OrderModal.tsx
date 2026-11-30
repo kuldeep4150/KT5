@@ -133,7 +133,8 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
                 {PENDING.map((t) => <option key={t} value={t}>{t.replace("_", " ")}</option>)}
               </select>
             </label>
-            <Stepper label="Price" value={price} onChange={setPrice} placeholder={seed}
+            {/* the client's own limit/stop price: nothing shown here follows the market */}
+            <Stepper label="Price" value={price} onChange={setPrice} placeholder="Enter price"
               onStep={(d) => setPrice(stepPrice(price, d, seed, spec.digits))} />
           </div>
         )}
