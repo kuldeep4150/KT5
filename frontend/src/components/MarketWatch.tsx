@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { exactVolume, splitPrice, stepVolume } from "../lib/num";
+import { dayChange, LISTS, visibleSymbols } from "../lib/watch";
 import { useMarket, type LiveQuote } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
+import { useWatch } from "../store/watch";
 import { Modal, Stepper } from "./ui";
 
 const flash = (d: number) => (d > 0 ? "flash-up" : d < 0 ? "flash-down" : "");
@@ -9,46 +12,113 @@ const tone = (d: number) => (d > 0 ? "text-up" : d < 0 ? "text-down" : "text-ink
 
 export default function MarketWatch() {
   const symbols = useMarket((s) => s.symbols);
-  const quotes = useMarket((s) => s.quotes);
+  const specs = useMarket((s) => s.specs);
   const selected = useMarket((s) => s.selected);
-  const select = useMarket((s) => s.select);
-  const openOrder = useUi((s) => s.openOrder);
+  const q = useMarket((s) => s.quotes[s.selected]);
+  const { lists, active, show } = useWatch();
+  const [search, setSearch] = useState("");
+  const shown = visibleSymbols(symbols, lists, active, search, (s) => specs[s]?.description ?? "");
 
   return (
     <div className="flex h-full flex-col bg-panel">
-      <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-full border-collapse" aria-label="Market Watch">
-          <thead>
-            <tr>
-              <th className="th">Symbol</th><th className="th">Bid</th><th className="th">Ask</th>
-              <th className="th" title="Spread in points">Spr</th>
-            </tr>
-          </thead>
-          <tbody>
-            {symbols.map((s) => {
-              const q = quotes[s];
-              const live = q?.st === "OK";
-              return (
-                <tr key={s} onClick={() => select(s)} onDoubleClick={() => openOrder(s)} data-symbol={s}
-                  title={q ? `High ${q.h ?? "—"}  Low ${q.l ?? "—"}` : "No price yet"}
-                  className={`cursor-pointer border-b border-line/50 ${s === selected ? "bg-raised" : "hover:bg-raised/60"}`}>
-                  <td className="td">
-                    <b>{s}</b>
-                    {q && !live && <span className="ml-1 rounded bg-warn/20 px-1 text-[10px] text-warn">{q.st}</span>}
-                    <div className="text-[10px] text-muted">H {q?.h ?? "—"} L {q?.l ?? "—"}</div>
-                  </td>
-                  {/* the key restarts the flash animation on every change */}
-                  <td key={`b${q?.b}`} className={`td ${live ? `${tone(q.bidDir)} ${flash(q.bidDir)}` : "text-muted"}`}>{q?.b ?? "—"}</td>
-                  <td key={`a${q?.a}`} className={`td ${live ? `${tone(q.askDir)} ${flash(q.askDir)}` : "text-muted"}`}>{q?.a ?? "—"}</td>
-                  <td className="td text-muted">{q?.sp ?? "—"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="shrink-0 border-b border-line p-2">
+        <input className="field" type="search" aria-label="Search symbols" placeholder="Search symbols…"
+          value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
-      <OneClick symbol={selected} q={quotes[selected]} />
+      <ul className="min-h-0 flex-1 overflow-auto" aria-label="Market Watch">
+        {shown.map((s) => <Row key={s} symbol={s} />)}
+        {shown.length === 0 && (
+          <li className="p-4 text-center text-muted">
+            {search ? "No symbol matches" : active ? "This list is empty. Search for a symbol, then add it with ☆." : "No symbols"}
+          </li>
+        )}
+      </ul>
+      <div role="tablist" aria-label="Watchlists" className="flex shrink-0 border-t border-line">
+        {LISTS.map((name, i) => (
+          <button key={name} role="tab" aria-selected={active === i} className={`tab flex-1 ${active === i ? "tab-on" : ""}`}
+            onClick={() => { show(i); setSearch(""); }}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <OneClick symbol={selected} q={q} />
     </div>
+  );
+}
+
+function Row({ symbol: s }: { symbol: string }) {
+  const q = useMarket((st) => st.quotes[s]);
+  const spec = useMarket((st) => st.specs[s]);
+  const selected = useMarket((st) => st.selected === s);
+  const select = useMarket((st) => st.select);
+  const openOrder = useUi((st) => st.openOrder);
+  const ref = useWatch((st) => st.closes[s]);
+  const live = q?.st === "OK";
+  const change = dayChange(q?.b, ref, spec?.digits ?? 5);
+  const price = (v: string | undefined, d: number) => (
+    // the key restarts the flash animation on every change
+    <span key={v} className={`rounded px-0.5 ${live ? `${tone(d)} ${flash(d)}` : "text-muted"}`}>{v ?? "—"}</span>
+  );
+
+  return (
+    <li data-symbol={s} onClick={() => select(s)} onDoubleClick={() => openOrder(s)} aria-current={selected || undefined}
+      className={`group cursor-pointer border-b border-line/60 px-2.5 py-1.5 ${selected ? "bg-raised" : "hover:bg-raised/60"}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <button className="text-[13px] font-semibold" onClick={() => select(s)}>{s}</button>
+          {q && !live && <span className="ml-1 rounded bg-warn/20 px-1 text-[10px] text-warn">{q.st}</span>}
+          <div className="truncate text-[11px] text-muted">{spec?.description}</div>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="text-[13px]">{price(q?.b, q?.bidDir ?? 0)} <span className="text-muted">/</span> {price(q?.a, q?.askDir ?? 0)}</div>
+          <div className={`text-[11px] ${!change || change.dir === 0 ? "text-muted" : tone(change.dir)}`}>
+            {change ? `${change.diff} (${change.percent})` : "—"}
+          </div>
+        </div>
+      </div>
+      {/* actions: on the chosen row, on hover, and whenever the keyboard is inside the row */}
+      <div className={`mt-1 items-center gap-1 ${selected ? "flex" : "hidden group-focus-within:flex group-hover:flex"}`}
+        onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+        <Actions symbol={s} />
+      </div>
+      {selected && (
+        <dl className="mt-1 flex justify-between gap-2 text-[11px]" aria-label={`${s} market details`}>
+          {([["Bid", q?.b], ["Ask", q?.a], ["Spread", q?.sp], ["High", q?.h], ["Low", q?.l]] as const).map(([k, v]) => (
+            <div key={k}><dt className="text-muted">{k}</dt><dd>{v ?? "—"}</dd></div>
+          ))}
+        </dl>
+      )}
+    </li>
+  );
+}
+
+function Actions({ symbol: s }: { symbol: string }) {
+  const openOrder = useUi((st) => st.openOrder);
+  const login = useTrading((st) => st.login);
+  const { lists, active, toggle } = useWatch();
+  const [choosing, setChoosing] = useState(false);
+  const open = (side: "BUY" | "SELL") => { useMarket.getState().select(s); openOrder(s, side); };
+
+  return (
+    <>
+      <button className="rounded bg-buy px-3 py-0.5 font-semibold text-white disabled:opacity-40" disabled={login === null}
+        aria-label={`Buy ${s}`} onClick={() => open("BUY")}>Buy</button>
+      <button className="rounded bg-sell px-3 py-0.5 font-semibold text-white disabled:opacity-40" disabled={login === null}
+        aria-label={`Sell ${s}`} onClick={() => open("SELL")}>Sell</button>
+      <button className="btn py-0" aria-label={`${s} chart`} onClick={() => { useMarket.getState().select(s); useUi.getState().setPage("trade"); }}>Chart</button>
+      <span className="ml-auto flex items-center gap-1">
+        {choosing && [1, 2, 3].map((i) => (
+          <button key={i} className={`btn px-1.5 py-0 ${lists[i - 1].includes(s) ? "border-accent bg-accent text-white" : ""}`}
+            aria-label={`${s} in ${LISTS[i]}`} aria-pressed={lists[i - 1].includes(s)} onClick={() => toggle(i, s)}>{i}</button>
+        ))}
+        <button className="btn px-1.5 py-0" aria-label={`Add ${s} to a list`} aria-expanded={choosing} title="Add to a list"
+          onClick={() => setChoosing(!choosing)}>{lists.some((l) => l.includes(s)) ? "★" : "☆"}</button>
+        {active > 0 && lists[active - 1].includes(s) && (
+          <button className="btn px-1.5 py-0" aria-label={`Remove ${s} from ${LISTS[active]}`} title="Remove from this list"
+            onClick={() => toggle(active, s)}>✕</button>
+        )}
+      </span>
+    </>
   );
 }
 

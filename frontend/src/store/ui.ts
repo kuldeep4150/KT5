@@ -1,7 +1,11 @@
 import { create } from "zustand";
 
+export type Page = "trade" | "orders" | "portfolio" | "funds";
+
 interface UiState {
+  page: Page; // the terminal screen chosen in the top menu
   orderSymbol: string | null; // order window open for this symbol
+  orderSide: "BUY" | "SELL"; // the side the order window starts on
   editTicket: number | null; // position modify / partial-close dialog
   editOrder: number | null; // pending order modify dialog
   oneClick: boolean;
@@ -11,7 +15,8 @@ interface UiState {
   security: boolean; // two-step sign-in window
   openSecurity(open: boolean): void;
   setView(v: "terminal" | "admin"): void;
-  openOrder(symbol: string | null): void;
+  openOrder(symbol: string | null, side?: "BUY" | "SELL"): void;
+  setPage(page: Page): void;
   editPosition(ticket: number | null): void;
   editPending(ticket: number | null): void;
   setOneClick(on: boolean): void;
@@ -21,13 +26,15 @@ interface UiState {
 }
 
 // one-click is off on every load and sign-out: trading without confirmation is an explicit choice
-const initial = { orderSymbol: null, editTicket: null, editOrder: null, oneClick: false, askOneClick: false, lots: "0.10", view: "terminal" as "terminal" | "admin", security: false };
+const initial = { page: "trade" as Page, orderSide: "BUY" as "BUY" | "SELL", orderSymbol: null, editTicket: null, editOrder: null, oneClick: false, askOneClick: false, lots: "0.10", view: "terminal" as "terminal" | "admin", security: false };
 
 export const useUi = create<UiState>((set) => ({
   ...initial,
   setView: (view) => set({ view }),
   openSecurity: (security) => set({ security }),
-  openOrder: (orderSymbol) => set({ orderSymbol }),
+  // without a side (symbol switched inside the window) the chosen side is kept
+  openOrder: (orderSymbol, side) => set(side ? { orderSymbol, orderSide: side } : { orderSymbol }),
+  setPage: (page) => set({ page }),
   editPosition: (editTicket) => set({ editTicket }),
   editPending: (editOrder) => set({ editOrder }),
   setOneClick: (oneClick) => set({ oneClick, askOneClick: false }),

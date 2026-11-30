@@ -24,7 +24,8 @@ export function Stepper({ label, value, onChange, onStep, placeholder }: {
 }) {
   const bad = value !== "" && (!isNum(value) || D(value).lte(0));
   return (
-    <label className="block">
+    // not a <label>: a click on a label presses its first button, which would change the value
+    <div className="block">
       <span className="mb-1 block text-muted">{label}</span>
       <span className="flex">
         <button type="button" className="btn rounded-r-none" aria-label={`Decrease ${label}`} onClick={() => onStep(-1)}>−</button>
@@ -33,7 +34,7 @@ export function Stepper({ label, value, onChange, onStep, placeholder }: {
           onChange={(e) => onChange(e.target.value.replace(",", "."))} />
         <button type="button" className="btn rounded-l-none" aria-label={`Increase ${label}`} onClick={() => onStep(1)}>+</button>
       </span>
-    </label>
+    </div>
   );
 }
 

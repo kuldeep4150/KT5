@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { OrderCheck, OrderType, Spec } from "../api/types";
 import { D, isNum, money, pips, stepVolume } from "../lib/num";
+import { lotUnits } from "../lib/order";
 import { useJournal } from "../store/journal";
 import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
@@ -15,14 +16,15 @@ export default function OrderModal() {
   return <OrderForm key={symbol} symbol={symbol} spec={spec} />;
 }
 
-const PENDING: OrderType[] = ["BUY_LIMIT", "SELL_LIMIT", "BUY_STOP", "SELL_STOP"];
+type Kind = "MARKET" | "LIMIT" | "STOP";
+const KINDS: [Kind, string][] = [["MARKET", "Market"], ["LIMIT", "Limit"], ["STOP", "Stop"]];
 
 /** Margin estimate from the server, refreshed shortly after the inputs settle. */
 function useEstimate(login: number | null, symbol: string, type: OrderType, volume: string, price: string) {
   const [est, setEst] = useState<OrderCheck | null>(null);
   useEffect(() => {
     setEst(null);
-    const pending = PENDING.includes(type);
+    const pending = type.includes("_");
     if (login === null || !isNum(volume) || D(volume).lte(0) || (pending && (!isNum(price) || D(price).lte(0)))) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -49,20 +51,22 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
   const symbols = useMarket((s) => s.symbols);
   const q = useMarket((s) => s.quotes[symbol]);
   const openOrder = useUi((s) => s.openOrder);
+  const side = useUi((s) => s.orderSide);
   const lots = useUi((s) => s.lots);
   const setLots = useUi((s) => s.setLots);
   const { place, login, busy, state } = useTrading();
-  const [tab, setTab] = useState<"market" | "pending">("market");
-  const [type, setType] = useState<OrderType>("BUY_LIMIT");
+  const cent = useTrading((s) => s.accounts.find((a) => a.login === s.login)?.account_type === "CENT");
+  const [kind, setKind] = useState<Kind>("MARKET");
   const [price, setPrice] = useState("");
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");
   const [deviation, setDeviation] = useState(""); // empty = the symbol's own default, applied by the server
   const [tif, setTif] = useState<"GTC" | "DAY">("GTC");
-  const pending = tab === "pending";
+  const pending = kind !== "MARKET";
+  const type: OrderType = pending ? `${side}_${kind}` as OrderType : side;
+  const name = `${side === "BUY" ? "Buy" : "Sell"}${pending ? ` ${kind.toLowerCase()}` : ""}`;
 
-  const buy = useEstimate(login, symbol, pending ? type : "BUY", lots, price);
-  const sell = useEstimate(pending ? null : login, symbol, "SELL", lots, "");
+  const est = useEstimate(login, symbol, type, lots, price);
 
   const volumeOk = isNum(lots) && D(lots).eq(D(stepVolume(lots, 0, spec)));
   const optional = (v: string) => v === "" || (isNum(v) && D(v).gt(0));
@@ -70,11 +74,12 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
   const live = q?.st === "OK";
   const canSend = valid && live && login !== null && !busy.order;
 
-  const seed = q ? (type.startsWith("BUY") ? q.a : q.b) : "0";
+  const seed = q ? (side === "BUY" ? q.a : q.b) : "0";
+  const units = lotUnits(lots, spec.contract_size, cent);
 
-  const submit = async (side: OrderType) => {
+  const submit = async () => {
     const ok = await place({
-      symbol, type: side, volume: lots,
+      symbol, type, volume: lots,
       sl: sl || undefined, tp: tp || undefined,
       ...(pending
         ? { price, time_in_force: tif }
@@ -83,72 +88,65 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
     if (ok) openOrder(null);
   };
 
-  /** Pip distance of a level from the price(s) it will be measured against. */
+  /** Pip distance of a level from the price it will be measured against. */
   const distance = (level: string) => {
     if (!isNum(level) || !q) return <span>pips: —</span>;
     if (pending) return isNum(price) ? <span>{pips(price, level, spec.digits)} pips from order price</span> : <span>pips: —</span>;
     // a BUY closes at the bid, a SELL at the ask
-    return <span>Buy: {pips(q.b, level, spec.digits)} pips · Sell: {pips(q.a, level, spec.digits)} pips</span>;
+    return <span>{pips(side === "BUY" ? q.b : q.a, level, spec.digits)} pips from market</span>;
   };
 
-  const margin = (e: OrderCheck | null, label: string) => (
-    <div className="flex justify-between gap-2">
-      <span className="text-muted">{label}</span>
-      <span className={e && !e.ok ? "text-down" : ""}>
-        {!e ? "—" : e.margin === null ? e.message
-          : `${money(e.margin)} ${state?.currency ?? ""} · 1:${e.leverage}` +
-            (Number(e.commission) ? ` · fee ${money(e.commission)}` : "") +
-            (e.ok ? "" : ` · ${e.error === "NOT_ENOUGH_MONEY" ? "not enough money" : e.message}`)}
-      </span>
-    </div>
-  );
+  const segment = (on: boolean) => `flex-1 rounded px-2 py-1.5 font-semibold ${on ? "" : "text-muted hover:text-ink"}`;
+  const colour = side === "BUY" ? "bg-buy text-white" : "bg-sell text-white";
 
   return (
-    <Modal title={`New order — ${symbol}`} onClose={() => openOrder(null)}>
+    <Modal title={`New order — ${symbol}`} onClose={() => openOrder(null)} width="max-w-lg">
       <div className="space-y-3">
-        <div className="flex items-end gap-2">
-          <label className="flex-1"><span className="mb-1 block text-muted">Symbol</span>
-            <select className="field" value={symbol} onChange={(e) => openOrder(e.target.value)}>
-              {symbols.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </label>
-          <div className="text-right">
-            <div className="text-base"><span className="text-down">{q?.b ?? "—"}</span> / <span className="text-buy">{q?.a ?? "—"}</span></div>
-            <div className="text-muted">{spec.description}</div>
+        <div className={`flex flex-wrap items-center gap-2 rounded border p-2 ${side === "BUY" ? "border-buy/40 bg-buy/10" : "border-sell/40 bg-sell/10"}`}>
+          <div role="group" aria-label="Side" className="flex w-44 rounded bg-panel p-0.5">
+            {(["BUY", "SELL"] as const).map((s) => (
+              <button key={s} type="button" aria-pressed={side === s} onClick={() => openOrder(symbol, s)}
+                className={segment(side === s) + (side === s ? ` ${s === "BUY" ? "bg-buy" : "bg-sell"} text-white` : "")}>
+                {s === "BUY" ? "Buy" : "Sell"}
+              </button>
+            ))}
           </div>
+          <select className="field flex-1" aria-label="Symbol" value={symbol} onChange={(e) => openOrder(e.target.value)}>
+            {symbols.map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${live ? "bg-up/15 text-up" : "bg-warn/20 text-warn"}`}>
+            {live ? "Live" : "Paused"}
+          </span>
+          <div className="w-full text-muted">{spec.description}</div>
         </div>
 
-        <div role="tablist" className="flex border-b border-line">
-          {(["market", "pending"] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "tab-on" : ""}`} onClick={() => setTab(t)}>
-              {t === "market" ? "Market Execution" : "Pending Order"}
-            </button>
+        <dl className="grid grid-cols-4 rounded border border-line bg-bg p-2 text-center" aria-label="Market prices">
+          {([["Best bid", q?.b, "text-down"], ["Best ask", q?.a, "text-buy"], ["Spread", q?.sp, ""],
+            ["Time (UTC)", q ? new Date(q.t).toISOString().slice(11, 19) : undefined, ""]] as const).map(([k, v, cls]) => (
+            <div key={k}><dt className="text-[11px] text-muted">{k}</dt><dd className={`text-sm font-semibold ${cls}`}>{v ?? "—"}</dd></div>
           ))}
-        </div>
+        </dl>
 
-        {pending && (
-          <div className="grid grid-cols-2 gap-2">
-            <label><span className="mb-1 block text-muted">Type</span>
-              <select className="field" value={type} onChange={(e) => setType(e.target.value as OrderType)}>
-                {PENDING.map((t) => <option key={t} value={t}>{t.replace("_", " ")}</option>)}
-              </select>
-            </label>
-            {/* the client's own limit/stop price: nothing shown here follows the market */}
-            <Stepper label="Price" value={price} onChange={setPrice} placeholder="Enter price"
-              onStep={(d) => setPrice(stepPrice(price, d, seed, spec.digits))} />
+        <div>
+          <span className="mb-1 block text-muted">Order type</span>
+          <div role="tablist" aria-label="Order type" className="flex rounded bg-raised p-0.5">
+            {KINDS.map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
+                className={segment(kind === k) + (kind === k ? ` ${colour}` : "")}>{label}</button>
+            ))}
           </div>
-        )}
+        </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <Stepper label={`Volume (lots ${spec.volume_min}–${spec.volume_max})`} value={lots} onChange={setLots}
-            onStep={(d) => setLots(stepVolume(lots, d, spec))} />
+          <div>
+            <Stepper label={`Volume (lots ${spec.volume_min}–${spec.volume_max})`} value={lots} onChange={setLots}
+              onStep={(d) => setLots(stepVolume(lots, d, spec))} />
+            <p className="mt-1 text-[11px] text-muted">{units ? `${units} ${spec.base_currency} units` : "units: —"}</p>
+          </div>
           {pending ? (
-            <label><span className="mb-1 block text-muted">Expiry</span>
-              <select className="field" value={tif} onChange={(e) => setTif(e.target.value as "GTC" | "DAY")}>
-                <option value="GTC">Good till cancelled</option>
-                <option value="DAY">Today (UTC)</option>
-              </select>
-            </label>
+            // the client's own limit/stop price: nothing shown here follows the market
+            <Stepper label="Price" value={price} onChange={setPrice} placeholder="Enter price"
+              onStep={(d) => setPrice(stepPrice(price, d, seed, spec.digits))} />
           ) : (
             <label><span className="mb-1 block text-muted">Max deviation (points)</span>
               <input className="field" inputMode="numeric" value={deviation} placeholder={`${spec.max_deviation_points ?? "symbol"} (default)`}
@@ -168,25 +166,40 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
           ))}
         </div>
 
-        <div className="rounded border border-line bg-bg p-2" aria-label="Estimated margin">
-          {pending ? margin(buy, "Required margin") : <>{margin(buy, "Margin to buy")}{margin(sell, "Margin to sell")}</>}
-          <div className="flex justify-between"><span className="text-muted">Free margin</span><span>{money(state?.free_margin)}</span></div>
-        </div>
+        {pending && (
+          <label className="block"><span className="mb-1 block text-muted">Expiry</span>
+            <select className="field" value={tif} onChange={(e) => setTif(e.target.value as "GTC" | "DAY")}>
+              <option value="GTC">Good till cancelled</option>
+              <option value="DAY">Today (UTC)</option>
+            </select>
+          </label>
+        )}
 
         {!live && <p className="text-warn">No live price ({q?.st ?? "no quote"}): trading is paused for this symbol.</p>}
 
-        {pending ? (
-          <button className="btn-primary w-full py-2" disabled={!canSend} onClick={() => submit(type)}>Place {type.replace("_", " ")}</button>
-        ) : (
-          <div className="grid grid-cols-2 gap-2">
-            <button className="rounded bg-sell py-2 text-sm font-bold text-white disabled:opacity-40" disabled={!canSend} onClick={() => submit("SELL")}>
-              SELL {q?.b}
-            </button>
-            <button className="rounded bg-buy py-2 text-sm font-bold text-white disabled:opacity-40" disabled={!canSend} onClick={() => submit("BUY")}>
-              BUY {q?.a}
+        <div className="flex flex-wrap items-end justify-between gap-3 border-t border-line pt-3">
+          <dl aria-label="Estimated margin">
+            <div className="flex gap-2">
+              <dt className="text-muted">Required</dt>
+              <dd className={est && !est.ok ? "text-down" : "font-semibold"}>
+                {!est ? "—" : est.margin === null ? est.message
+                  : `${money(est.margin)} ${state?.currency ?? ""} · 1:${est.leverage}` +
+                    (Number(est.commission) ? ` · fee ${money(est.commission)}` : "") +
+                    (est.ok ? "" : ` · ${est.error === "NOT_ENOUGH_MONEY" ? "not enough money" : est.message}`)}
+              </dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="text-muted">Available</dt>
+              <dd className="font-semibold text-up">{money(state?.free_margin)} {state?.currency}</dd>
+            </div>
+          </dl>
+          <div className="flex gap-2">
+            <button className="btn px-4 py-2" onClick={() => openOrder(null)}>Cancel</button>
+            <button className={`rounded px-5 py-2 text-sm font-bold disabled:opacity-40 ${colour}`} disabled={!canSend} onClick={submit}>
+              {name} {pending ? (price || "") : (side === "BUY" ? q?.a : q?.b)}
             </button>
           </div>
-        )}
+        </div>
         <LastError />
       </div>
     </Modal>

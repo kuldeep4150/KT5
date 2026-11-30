@@ -46,7 +46,7 @@ const Empty = ({ cols, text }: { cols: number; text: string }) => (
   <tr><td colSpan={cols} className="p-4 text-center text-muted">{text}</td></tr>
 );
 
-function TradeTab() {
+export function TradeTab() {
   const positions = useTrading((s) => s.positions);
   const state = useTrading((s) => s.state);
   const head = ["Ticket", "Time (UTC)", "Type", "Lots", "Symbol", "Open Price", "Current", "S / L", "T / P", "Swap", "Profit", ""];
@@ -104,7 +104,7 @@ function PositionRow({ p }: { p: Position }) {
       <td className={`td font-semibold ${signClass(p.profit)}`}>{money(p.profit)}</td>
       <td className="td" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <button className="btn px-1.5 py-0" aria-label={`Modify position ${p.ticket}`} onClick={() => edit(p.ticket)}>✎</button>{" "}
-        <button className={`btn px-1.5 py-0 ${confirm ? "border-down bg-sell" : ""}`} disabled={busy}
+        <button className={`btn px-1.5 py-0 ${confirm ? "border-down bg-sell text-white" : ""}`} disabled={busy}
           aria-label={confirm ? `Confirm close position ${p.ticket}` : `Close position ${p.ticket}`}
           onClick={() => { if (oneClick || confirm) { setConfirm(false); void close(p); } else setConfirm(true); }}>
           {confirm ? "Close?" : "✕"}
@@ -114,7 +114,7 @@ function PositionRow({ p }: { p: Position }) {
   );
 }
 
-function OrdersTab() {
+export function OrdersTab() {
   const orders = useTrading((s) => s.orders);
   const busy = useTrading((s) => s.busy);
   const cancel = useTrading((s) => s.cancelOrder);
@@ -149,7 +149,7 @@ function OrdersTab() {
   );
 }
 
-type View = "deals" | "orders" | "balance";
+export type View = "deals" | "orders" | "balance";
 const PERIODS = { today: "Today", week: "Last 7 days", all: "All" } as const;
 type Period = keyof typeof PERIODS;
 
@@ -159,10 +159,10 @@ function since(period: Period): number {
   return period === "today" ? today : today - 6 * 86_400_000;
 }
 
-function HistoryTab() {
+export function HistoryTab({ views = ["deals", "orders", "balance"] }: { views?: View[] }) {
   const login = useTrading((s) => s.login);
   const dealCount = useTrading((s) => s.deals[0]?.ticket);
-  const [view, setView] = useState<View>("deals");
+  const [view, setView] = useState<View>(views[0]);
   const [period, setPeriod] = useState<Period>("all");
   const [symbol, setSymbol] = useState("");
   const [deals, setDeals] = useState<Deal[]>([]);
@@ -190,8 +190,8 @@ function HistoryTab() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-2 py-1">
-        {(["deals", "orders", "balance"] as View[]).map((v) => (
-          <button key={v} className={`btn capitalize ${view === v ? "border-buy" : ""}`} aria-pressed={view === v} onClick={() => setView(v)}>{v}</button>
+        {views.length > 1 && views.map((v) => (
+          <button key={v} className={`btn capitalize ${view === v ? "border-accent" : ""}`} aria-pressed={view === v} onClick={() => setView(v)}>{v}</button>
         ))}
         <select className="field w-auto" aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
           {Object.entries(PERIODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

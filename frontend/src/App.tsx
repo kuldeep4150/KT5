@@ -8,7 +8,9 @@ import { ModifyOrderDialog, ModifyPositionDialog } from "./components/EditDialog
 import Login from "./components/Login";
 import MarketWatch from "./components/MarketWatch";
 import OrderModal from "./components/OrderModal";
+import { FundsPage, OrdersPage, PortfolioPage } from "./components/Pages";
 import SecurityDialog from "./components/SecurityDialog";
+import Ticker from "./components/Ticker";
 import Toolbox from "./components/Toolbox";
 import TopBar from "./components/TopBar";
 import { journal } from "./store/journal";
@@ -56,6 +58,7 @@ function SignedIn() {
 
 function Terminal() {
   const login = useTrading((s) => s.login);
+  const page = useUi((s) => s.page);
   const socket = useRef<QuoteSocket | null>(null);
 
   useEffect(() => {
@@ -103,7 +106,7 @@ function Terminal() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F9") {
         e.preventDefault();
-        useUi.getState().openOrder(useMarket.getState().selected);
+        useUi.getState().openOrder(useMarket.getState().selected, "BUY");
       }
       if (e.key === "Escape") {
         const ui = useUi.getState();
@@ -121,18 +124,26 @@ function Terminal() {
   return (
     <div className="flex h-full flex-col overflow-y-auto md:overflow-hidden">
       <TopBar />
+      <Ticker />
       {/* phones: panels keep a usable height and the page scrolls; wider screens: fixed grid */}
       <div className="flex shrink-0 flex-col md:min-h-0 md:flex-1 md:shrink md:flex-row">
         {/* on phones the one-click strip needs ~150px, so give the symbol list room above it */}
-        <aside className="h-80 shrink-0 border-b border-line md:h-auto md:w-72 md:border-b-0 md:border-r">
+        <aside className="h-96 shrink-0 border-b border-line md:h-auto md:w-80 md:border-b-0 md:border-r">
           <MarketWatch />
         </aside>
-        <main className="h-96 min-w-0 shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink">
-          <Chart />
+        <main className="flex min-w-0 shrink-0 flex-col md:min-h-0 md:flex-1 md:shrink">
+          {page === "trade" && (
+            <>
+              <div className="h-96 shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink"><Chart /></div>
+              <div className="h-64 shrink-0 border-t border-line"><Toolbox /></div>
+            </>
+          )}
+          {page !== "trade" && (
+            <div className="h-[32rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink">
+              {page === "orders" ? <OrdersPage /> : page === "portfolio" ? <PortfolioPage /> : <FundsPage />}
+            </div>
+          )}
         </main>
-      </div>
-      <div className="h-64 shrink-0 border-t border-line">
-        <Toolbox />
       </div>
       <OrderModal />
       <ModifyPositionDialog />

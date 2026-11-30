@@ -11,25 +11,27 @@ import { buildLines, dragResult, type ChartLine, type LineKind } from "../lib/li
 import { roundPrice } from "../lib/num";
 import { journal } from "../store/journal";
 import { useMarket } from "../store/market";
+import { cssColor, useTheme } from "../store/theme";
 import { useTrading } from "../store/trading";
 
 const TIMEFRAMES: Timeframe[] = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN"];
 type Style = "candles" | "bars" | "line";
 
-const THEME = {
-  layout: { background: { type: ColorType.Solid, color: "#0D1117" }, textColor: "#8B949E", fontSize: 11 },
-  grid: { vertLines: { color: "#1C2330" }, horzLines: { color: "#1C2330" } },
-  rightPriceScale: { borderColor: "#2A313C", minimumWidth: 76 },
-  timeScale: { borderColor: "#2A313C", timeVisible: true, secondsVisible: false },
+/** Built when a chart is created: the colours depend on the current theme. */
+const chartTheme = () => ({
+  layout: { background: { type: ColorType.Solid, color: cssColor("panel") }, textColor: cssColor("muted"), fontSize: 11 },
+  grid: { vertLines: { color: cssColor("raised") }, horzLines: { color: cssColor("raised") } },
+  rightPriceScale: { borderColor: cssColor("line"), minimumWidth: 76 },
+  timeScale: { borderColor: cssColor("line"), timeVisible: true, secondsVisible: false },
   crosshair: { mode: CrosshairMode.Normal },
-};
+});
 const LINE_STYLE: Record<LineKind, { color: string; lineStyle: LineStyle }> = {
-  entry: { color: "#58A6FF", lineStyle: LineStyle.Dashed },
-  sl: { color: "#F85149", lineStyle: LineStyle.Solid },
-  tp: { color: "#3FB950", lineStyle: LineStyle.Solid },
-  pending: { color: "#D29922", lineStyle: LineStyle.Dashed },
-  psl: { color: "#F85149", lineStyle: LineStyle.Dotted },
-  ptp: { color: "#3FB950", lineStyle: LineStyle.Dotted },
+  entry: { color: "#3B82F6", lineStyle: LineStyle.Dashed },
+  sl: { color: "#DC3C3C", lineStyle: LineStyle.Solid },
+  tp: { color: "#1F9D4C", lineStyle: LineStyle.Solid },
+  pending: { color: "#C2850C", lineStyle: LineStyle.Dashed },
+  psl: { color: "#DC3C3C", lineStyle: LineStyle.Dotted },
+  ptp: { color: "#1F9D4C", lineStyle: LineStyle.Dotted },
 };
 
 const ts = (t: number) => t as UTCTimestamp;
@@ -45,6 +47,7 @@ export default function Chart() {
   const [style, setStyle] = useState<Style>("candles");
   const [show, setShow] = useState({ ma: true, rsi: false, macd: false });
   const [status, setStatus] = useState("Loading…");
+  const mode = useTheme((s) => s.mode);
 
   const box = useRef<HTMLDivElement>(null);
   const rsiBox = useRef<HTMLDivElement>(null);
@@ -54,12 +57,15 @@ export default function Chart() {
 
   useEffect(() => {
     if (!box.current || digits === undefined || !symbol) return;
-    const c = createChart(box.current, { ...THEME, autoSize: true });
+    const theme = chartTheme();
+    const up = cssColor("up");
+    const down = cssColor("down");
+    const c = createChart(box.current, { ...theme, autoSize: true });
     chart.current = c;
     const priceFormat = { type: "price" as const, precision: digits, minMove: Number(`1e-${digits}`) };
     const series =
-      style === "candles" ? c.addCandlestickSeries({ upColor: "#3FB950", downColor: "#F85149", wickUpColor: "#3FB950", wickDownColor: "#F85149", borderVisible: false, priceFormat })
-      : style === "bars" ? c.addBarSeries({ upColor: "#3FB950", downColor: "#F85149", priceFormat })
+      style === "candles" ? c.addCandlestickSeries({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false, priceFormat })
+      : style === "bars" ? c.addBarSeries({ upColor: up, downColor: down, priceFormat })
       : c.addLineSeries({ color: "#58A6FF", lineWidth: 2, priceFormat });
     main.current = series;
     const maSeries = show.ma ? c.addLineSeries({ color: "#D29922", lineWidth: 1, priceFormat, priceLineVisible: false, lastValueVisible: false }) : null;
@@ -68,18 +74,18 @@ export default function Chart() {
     const sub = (el: HTMLDivElement | null) => {
       if (!el) return null;
       // the library's attribution logo stays on the main chart only
-      const s = createChart(el, { ...THEME, layout: { ...THEME.layout, attributionLogo: false }, autoSize: true,
-        timeScale: { ...THEME.timeScale, visible: false } });
+      const s = createChart(el, { ...theme, layout: { ...theme.layout, attributionLogo: false }, autoSize: true,
+        timeScale: { ...theme.timeScale, visible: false } });
       subs.push(s);
       return s;
     };
     const rsiChart = show.rsi ? sub(rsiBox.current) : null;
     const rsiSeries = rsiChart?.addLineSeries({ color: "#BC8CFF", lineWidth: 1, priceLineVisible: false });
-    rsiSeries?.createPriceLine({ price: 70, color: "#2A313C", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
-    rsiSeries?.createPriceLine({ price: 30, color: "#2A313C", lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
+    rsiSeries?.createPriceLine({ price: 70, color: cssColor("line"), lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
+    rsiSeries?.createPriceLine({ price: 30, color: cssColor("line"), lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
     const macdChart = show.macd ? sub(macdBox.current) : null;
     const macdFmt = { type: "price" as const, precision: digits + 1, minMove: Number(`1e-${digits + 1}`) };
-    const hist = macdChart?.addHistogramSeries({ color: "#30363D", priceFormat: macdFmt, priceLineVisible: false });
+    const hist = macdChart?.addHistogramSeries({ color: cssColor("muted"), priceFormat: macdFmt, priceLineVisible: false });
     const macdLine = macdChart?.addLineSeries({ color: "#58A6FF", lineWidth: 1, priceFormat: macdFmt, priceLineVisible: false });
     const sigLine = macdChart?.addLineSeries({ color: "#F85149", lineWidth: 1, priceFormat: macdFmt, priceLineVisible: false });
 
@@ -143,16 +149,16 @@ export default function Chart() {
       subs.forEach((s) => s.remove());
       c.remove();
     };
-  }, [symbol, tf, style, show, digits]);
+  }, [symbol, tf, style, show, digits, mode]);
 
-  useTradeLines(box, chart, main, symbol, digits, `${symbol}|${tf}|${style}|${show.ma}|${show.rsi}|${show.macd}|${digits}`);
+  useTradeLines(box, chart, main, symbol, digits, `${symbol}|${tf}|${style}|${show.ma}|${show.rsi}|${show.macd}|${digits}|${mode}`);
 
   return (
     <div className="flex h-full flex-col bg-bg">
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line bg-panel px-2 py-1">
         <b className="mr-1">{symbol}</b>
         {TIMEFRAMES.map((t) => (
-          <button key={t} aria-pressed={tf === t} className={`rounded px-1.5 py-0.5 ${tf === t ? "bg-buy text-white" : "text-muted hover:text-ink"}`} onClick={() => setTf(t)}>{t}</button>
+          <button key={t} aria-pressed={tf === t} className={`rounded px-1.5 py-0.5 ${tf === t ? "bg-accent text-white" : "text-muted hover:text-ink"}`} onClick={() => setTf(t)}>{t}</button>
         ))}
         <select className="field ml-2 w-auto py-0.5" aria-label="Chart type" value={style} onChange={(e) => setStyle(e.target.value as Style)}>
           <option value="candles">Candles</option><option value="bars">Bars</option><option value="line">Line</option>
@@ -229,7 +235,7 @@ function useTradeLines(
       e.stopPropagation(); // keep the chart from panning
       dragging.current = true;
       chart.current?.applyOptions({ handleScroll: false, handleScale: false });
-      const preview = series.createPriceLine({ price: Number(target.line.price), title: target.line.title, color: "#E6EDF3", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true });
+      const preview = series.createPriceLine({ price: Number(target.line.price), title: target.line.title, color: cssColor("ink"), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true });
       let price: string | null = null;
       const startY = yOf(e);
       const move = (ev: MouseEvent) => {

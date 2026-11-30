@@ -1,20 +1,24 @@
 /** @type {import('tailwindcss').Config} */
+// each colour is a CSS variable (see src/index.css), so the theme can change at run time
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        bg: "#0D1117",
-        panel: "#161B22",
-        raised: "#1C2330",
-        line: "#2A313C",
-        ink: "#E6EDF3",
-        muted: "#8B949E",
-        up: "#3FB950",
-        down: "#F85149",
-        buy: "#1F6FEB",
-        sell: "#DA3633",
-        warn: "#D29922",
+        bg: v("bg"),
+        panel: v("panel"),
+        raised: v("raised"),
+        line: v("line"),
+        ink: v("ink"),
+        muted: v("muted"),
+        up: v("up"),
+        down: v("down"),
+        buy: v("buy"),
+        sell: v("sell"),
+        warn: v("warn"),
+        accent: v("accent"),
       },
       fontFamily: { mono: ["ui-monospace", "SFMono-Regular", "Consolas", "monospace"] },
     },

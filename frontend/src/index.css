@@ -2,16 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
+/* colours as "red green blue" so Tailwind can add transparency */
+:root {
+  color-scheme: light;
+  --bg: 244 246 249; --panel: 255 255 255; --raised: 236 240 246; --line: 216 222 231;
+  --ink: 24 31 42; --muted: 96 108 125; --up: 20 124 58; --down: 200 36 36;
+  --buy: 31 104 220; --sell: 207 45 42; --warn: 168 108 0; --accent: 31 104 220;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: 13 17 23; --panel: 22 27 34; --raised: 28 35 48; --line: 42 49 60;
+  --ink: 230 237 243; --muted: 139 148 158; --up: 63 185 80; --down: 248 81 73;
+  --buy: 31 111 235; --sell: 218 54 51; --warn: 210 153 34;
+}
+:root[data-accent="indigo"] { --accent: 79 70 229; }
+:root[data-accent="teal"] { --accent: 12 122 112; }
+:root[data-accent="purple"] { --accent: 126 58 205; }
 html, body, #root { height: 100%; }
 body { font-size: 12px; font-variant-numeric: tabular-nums; }
 
 @layer components {
   .btn { @apply rounded border border-line bg-raised px-2.5 py-1 text-ink hover:border-muted disabled:cursor-not-allowed disabled:opacity-40; }
-  .btn-primary { @apply btn border-buy bg-buy font-semibold hover:brightness-110; }
-  .field { @apply w-full rounded border border-line bg-bg px-2 py-1 text-ink outline-none focus:border-buy; }
+  .btn-primary { @apply btn border-accent bg-accent font-semibold text-white hover:border-accent hover:brightness-110; }
+  .field { @apply w-full rounded border border-line bg-bg px-2 py-1 text-ink outline-none focus:border-accent; }
   .tab { @apply border-b-2 border-transparent px-3 py-1.5 text-muted hover:text-ink; }
-  .tab-on { @apply border-buy text-ink; }
+  .tab-on { @apply border-accent text-ink; }
   .th { @apply sticky top-0 whitespace-nowrap bg-panel px-2 py-1 text-right font-medium text-muted first:text-left; }
   .td { @apply whitespace-nowrap px-2 py-1 text-right first:text-left; }
 }
@@ -22,3 +37,9 @@ body { font-size: 12px; font-variant-numeric: tabular-nums; }
 .flash-up { animation: flash-up 0.6s ease-out; }
 .flash-down { animation: flash-down 0.6s ease-out; }
 @media (prefers-reduced-motion: reduce) { .flash-up, .flash-down { animation: none; } }
+
+/* price ticker: two identical halves scroll by one half, so the loop has no gap */
+@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.ticker { display: flex; width: max-content; animation: ticker 60s linear infinite; }
+.ticker:hover, .ticker:focus-within { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .ticker { animation: none; } }
