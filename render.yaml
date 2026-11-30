@@ -32,15 +32,15 @@ services:
     persistenceMode: "off" # latest quotes and rate-limit counters only
     # Only the machine running the price gateway may connect from outside. Put its public
     # address here, not only in the dashboard: a later blueprint sync restores this list.
-    ipAllowList: []
-    #  - source: 203.0.113.4/32
-    #    description: price gateway
+    ipAllowList:
+      - source: 178.104.211.119/32
+        description: price gateway server
 
   - type: web
     name: kt5-web
     runtime: docker
     region: singapore
-    plan: 1c-2g
+    plan: 0.5c-512mb # 1c-2g when there are more users
     dockerfilePath: ./Dockerfile.render
     dockerContext: .
     healthCheckPath: /health

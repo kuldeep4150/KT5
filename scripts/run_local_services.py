@@ -4,6 +4,10 @@
     python scripts/run_local_services.py admin     create the first back-office administrator
     python scripts/run_local_services.py mt5-key   create (or replace) the key the MT5 bridge signs in with
     python scripts/run_local_services.py reset-mfa switch off a user's two-step sign-in (lost phone)
+    python scripts/run_local_services.py server [--mt5 <terminal64.exe>]
+                      Windows server beside paid Render: only the price gateway, keeps MT5 open,
+                      writes infra/logs/server.log (see "Set up server.cmd")
+    python scripts/run_local_services.py check     can this machine reach the database and Key Value?
 
 Settings are kept in infra/gateway.env (ignored by Git). It is created on the first run from
 infra/owner.env plus the Render Key Value address, which is asked for once.
@@ -13,12 +17,15 @@ from __future__ import annotations
 
 import getpass
 import json
+import logging
+import logging.handlers
 import os
 import re
 import secrets
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -29,6 +36,23 @@ PROGRAMS = ("app.gateway", "app.engine.worker", "app.risk.worker", "app.maintena
 LOCK_PORT = 7398  # held while running, so the workers can't be started twice
 RESTART_DELAY_S = 5
 SOURCE = "mt5-feed-1"  # the name the MT5 bridge signs in with
+MT5_CHECK_S = 30
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# the restricted role only: the owner's address must never be stored on a server
+APP_URL = re.compile(r"postgresql\+asyncpg://kt5_app\.\w+:[^@\s]+@[^@\s]+")
+log = logging.getLogger("kt5.server")
+
+
+def database_url() -> str | None:
+    if (ROOT / "infra" / "owner.env").is_file():
+        return build()
+    print("\nOn your own PC double-click 'Copy database address', then paste it here")
+    print("(right-click), and press Enter. Nothing appears; that is normal.")
+    url = getpass.getpass("Database address: ").strip()
+    if APP_URL.fullmatch(url):
+        return url
+    print("That is not the address 'Copy database address' gives.")
+    return None
 
 
 def create_settings(path: Path) -> bool:
@@ -41,8 +65,11 @@ def create_settings(path: Path) -> bool:
         return False
     site = input("\nWebsite address [https://kt5-web.onrender.com]: ").strip().rstrip("/")
     site = site or "https://kt5-web.onrender.com"
+    database = database_url()
+    if database is None:
+        return False
     values = {
-        "KT5_ENV": "prod", "KT5_DATABASE_URL": build(), "KT5_REDIS_URL": redis,
+        "KT5_ENV": "prod", "KT5_DATABASE_URL": database, "KT5_REDIS_URL": redis,
         "KT5_JWT_SECRET": secrets.token_hex(32), "KT5_ALLOWED_ORIGINS": json.dumps([site]),
         "KT5_GATEWAY_HOST": "127.0.0.1", "KT5_GATEWAY_ALLOW_PLAINTEXT": "true",
         "KT5_DB_POOL_SIZE": "3", "KT5_DB_MAX_OVERFLOW": "2",
@@ -51,6 +78,7 @@ def create_settings(path: Path) -> bool:
     certificate = ROOT / "infra" / "certs" / "supabase.crt"
     if certificate.is_file():
         values["KT5_DATABASE_CA_FILE"] = str(certificate)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(f"{k}={v}\n" for k, v in values.items()), encoding="utf-8")
     print(f"Saved to {path}\n")
     return True
@@ -102,6 +130,96 @@ def supervise(env: dict[str, str]) -> int:
             except (subprocess.TimeoutExpired, KeyboardInterrupt):
                 process.kill()
         lock.close()
+
+
+def mt5_running() -> bool:
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq terminal64.exe", "/NH"], capture_output=True,
+                         text=True, errors="replace", creationflags=NO_WINDOW)
+    return "terminal64.exe" in out.stdout.lower()
+
+
+def forward(stream) -> None:
+    for line in stream:
+        log.info(line.rstrip())
+
+
+def serve(env: dict[str, str], terminal: str | None, logs: Path) -> int:
+    """Unattended: no window. Keeps the price gateway, and MT5 if its path is given, running."""
+    lock = socket.socket()
+    try:
+        lock.bind(("127.0.0.1", LOCK_PORT))
+    except OSError:
+        return 1  # already running
+    logs.mkdir(parents=True, exist_ok=True)
+    handler = logging.handlers.RotatingFileHandler(logs / "server.log", maxBytes=2_000_000, backupCount=3,
+                                                   encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    python = sys.executable.replace("pythonw.exe", "python.exe")
+    env = env | {"PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+    gateway, restart_at, check_at, missed = None, 0.0, 0.0, 1  # 1: open MT5 at once
+    log.info(f"{time.ctime()} KT5 server started")
+    try:
+        while True:
+            now = time.monotonic()
+            if gateway is not None and gateway.poll() is not None:
+                log.info(f"{time.ctime()} price gateway stopped (exit {gateway.returncode}): restarting")
+                gateway, restart_at = None, now + RESTART_DELAY_S
+            if gateway is None and now >= restart_at:
+                gateway = subprocess.Popen([python, "-m", "app.gateway"], cwd=ROOT / "backend", env=env,
+                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                           encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+                threading.Thread(target=forward, args=(gateway.stdout,), daemon=True).start()
+            if terminal and now >= check_at:
+                check_at = now + MT5_CHECK_S
+                missed = 0 if mt5_running() else missed + 1
+                if missed >= 2:  # twice, so that an MT5 self-update is not interrupted
+                    log.info(f"{time.ctime()} opening MT5")
+                    try:
+                        subprocess.Popen([terminal], cwd=Path(terminal).parent)
+                    except OSError as error:
+                        log.info(f"MT5 could not be opened: {error}")
+                    missed = 0
+            time.sleep(1)
+    finally:
+        if gateway is not None and gateway.poll() is None:
+            gateway.kill()
+        lock.close()
+
+
+CHECK = """
+import asyncio, sys
+from redis.asyncio import from_url
+from sqlalchemy import text
+from app.core.config import get_settings
+from app.db.session import engine
+
+async def main():
+    settings, failed = get_settings(), 0
+    async def database():
+        async with engine.connect() as c:
+            await c.execute(text("SELECT 1"))
+        await engine.dispose()
+    async def keyvalue():
+        r = from_url(str(settings.redis_url))
+        await r.ping()
+        await r.aclose()
+    for name, work in (("Database", database), ("Key Value", keyvalue)):
+        try:
+            await asyncio.wait_for(work(), 30)
+            print(name + ": SUCCESS")
+        except Exception as error:
+            failed = 1
+            print(name + ": FAILED " + type(error).__name__ + " " + str(error)[:160])
+    sys.exit(failed)
+
+asyncio.run(main())
+"""
+
+
+def check(path: Path) -> int:
+    return subprocess.call([sys.executable, "-c", CHECK], cwd=ROOT / "backend", env=environment(path))
 
 
 def create_admin() -> int:
@@ -172,6 +290,13 @@ def main(argv: list[str]) -> int:
         return mt5_key(path)
     if not path.is_file() and not create_settings(path):
         return 2
+    if "settings" in argv:
+        return 0
+    if "check" in argv:
+        return check(path)
+    if "server" in argv:
+        terminal = argv[argv.index("--mt5") + 1] if "--mt5" in argv else None
+        return serve(environment(path), terminal, ROOT / "infra" / "logs")
     return supervise(environment(path))
 
 
