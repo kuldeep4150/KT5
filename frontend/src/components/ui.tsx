@@ -18,6 +18,20 @@ export function Modal({ title, onClose, children, width = "max-w-md" }: {
   );
 }
 
+/** A row of small figure cards: [label, value, extra class]. */
+export function Stats({ label, items }: { label: string; items: [string, string, string?][] }) {
+  return (
+    <dl className="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2 bg-bg p-3" aria-label={label}>
+      {items.map(([k, v, cls]) => (
+        <div key={k} className="rounded-lg border border-line bg-panel px-3 py-2">
+          <dt className="text-muted">{k}</dt>
+          <dd className={`text-base font-semibold ${cls ?? ""}`}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** A decimal input with -/+ buttons. `onStep` decides the new value. */
 export function Stepper({ label, value, onChange, onStep, placeholder }: {
   label: string; value: string; onChange(v: string): void; onStep(dir: 1 | -1): void; placeholder?: string;

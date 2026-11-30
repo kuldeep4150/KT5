@@ -1,6 +1,7 @@
 import { create } from "zustand";
+import { usePrefs } from "./prefs";
 
-export type Page = "trade" | "orders" | "portfolio" | "funds";
+export type Page = "dashboard" | "trade" | "orders" | "portfolio" | "funds" | "reports" | "profile";
 
 interface UiState {
   page: Page; // the terminal screen chosen in the top menu
@@ -26,10 +27,10 @@ interface UiState {
 }
 
 // one-click is off on every load and sign-out: trading without confirmation is an explicit choice
-const initial = { page: "trade" as Page, orderSide: "BUY" as "BUY" | "SELL", orderSymbol: null, editTicket: null, editOrder: null, oneClick: false, askOneClick: false, lots: "0.10", view: "terminal" as "terminal" | "admin", security: false };
+const initial = () => ({ page: usePrefs.getState().start as Page, orderSide: "BUY" as "BUY" | "SELL", orderSymbol: null, editTicket: null, editOrder: null, oneClick: false, askOneClick: false, lots: usePrefs.getState().lots, view: "terminal" as "terminal" | "admin", security: false });
 
 export const useUi = create<UiState>((set) => ({
-  ...initial,
+  ...initial(),
   setView: (view) => set({ view }),
   openSecurity: (security) => set({ security }),
   // without a side (symbol switched inside the window) the chosen side is kept
@@ -40,5 +41,5 @@ export const useUi = create<UiState>((set) => ({
   setOneClick: (oneClick) => set({ oneClick, askOneClick: false }),
   setAskOneClick: (askOneClick) => set({ askOneClick }),
   setLots: (lots) => set({ lots }),
-  reset: () => set(initial),
+  reset: () => set(initial()),
 }));

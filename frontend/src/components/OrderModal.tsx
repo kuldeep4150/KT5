@@ -5,6 +5,7 @@ import { D, isNum, money, pips, stepVolume } from "../lib/num";
 import { lotUnits } from "../lib/order";
 import { useJournal } from "../store/journal";
 import { useMarket } from "../store/market";
+import { usePrefs, type Kind } from "../store/prefs";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
 import { Modal, Stepper, stepPrice } from "./ui";
@@ -16,7 +17,6 @@ export default function OrderModal() {
   return <OrderForm key={symbol} symbol={symbol} spec={spec} />;
 }
 
-type Kind = "MARKET" | "LIMIT" | "STOP";
 const KINDS: [Kind, string][] = [["MARKET", "Market"], ["LIMIT", "Limit"], ["STOP", "Stop"]];
 
 /** Margin estimate from the server, refreshed shortly after the inputs settle. */
@@ -56,7 +56,7 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
   const setLots = useUi((s) => s.setLots);
   const { place, login, busy, state } = useTrading();
   const cent = useTrading((s) => s.accounts.find((a) => a.login === s.login)?.account_type === "CENT");
-  const [kind, setKind] = useState<Kind>("MARKET");
+  const [kind, setKind] = useState<Kind>(() => usePrefs.getState().kind);
   const [price, setPrice] = useState("");
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");

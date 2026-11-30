@@ -34,7 +34,7 @@ export default function Toolbox() {
   );
 }
 
-function Table({ head, children, label }: { head: string[]; children: React.ReactNode; label: string }) {
+function Table({ head, children, label }: { head: React.ReactNode[]; children: React.ReactNode; label: string }) {
   return (
     <table className="w-full border-collapse" aria-label={label}>
       <thead><tr>{head.map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
@@ -46,10 +46,19 @@ const Empty = ({ cols, text }: { cols: number; text: string }) => (
   <tr><td colSpan={cols} className="p-4 text-center text-muted">{text}</td></tr>
 );
 
-export function TradeTab() {
+/** Ticking rows, for closing several positions together (Portfolio screen). */
+export interface Selection { picked: number[]; toggle(ticket: number): void; all(tickets: number[]): void }
+
+export function TradeTab({ selection }: { selection?: Selection }) {
   const positions = useTrading((s) => s.positions);
   const state = useTrading((s) => s.state);
-  const head = ["Ticket", "Time (UTC)", "Type", "Lots", "Symbol", "Open Price", "Current", "S / L", "T / P", "Swap", "Profit", ""];
+  const columns = ["Ticket", "Time (UTC)", "Type", "Lots", "Symbol", "Open Price", "Current", "S / L", "T / P", "Swap", "Profit", ""];
+  const every = positions.length > 0 && positions.every((p) => selection?.picked.includes(p.ticket));
+  const head: React.ReactNode[] = !selection ? columns : [
+    <input key="all" type="checkbox" aria-label="Select all positions" checked={every}
+      onChange={() => selection.all(every ? [] : positions.map((p) => p.ticket))} />,
+    ...columns,
+  ];
   const level = state?.margin_level;
   const Item = ({ label, value, cls = "" }: { label: string; value: string; cls?: string }) => (
     <span className="whitespace-nowrap"><span className="text-muted">{label}: </span><b className={cls}>{value}</b></span>
@@ -58,11 +67,12 @@ export function TradeTab() {
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         <Table head={head} label="Open positions">
-          {positions.map((p) => <PositionRow key={p.ticket} p={p} />)}
+          {positions.map((p) => <PositionRow key={p.ticket} p={p} selection={selection} />)}
           {positions.length === 0 && <Empty cols={head.length} text="No open positions" />}
         </Table>
       </div>
-      <div className="flex shrink-0 flex-wrap gap-x-5 gap-y-1 border-t border-line bg-raised px-3 py-1.5" aria-label="Account summary">
+      {/* the Portfolio screen has these figures at the top; the missing-price warning stays everywhere */}
+      <div className={`shrink-0 flex-wrap gap-x-5 gap-y-1 border-t border-line bg-raised px-3 py-1.5 ${selection && state?.complete !== false ? "hidden" : "flex"}`} aria-label="Account summary">
         <Item label="Balance" value={money(state?.balance)} />
         {state && !D(state.credit).isZero() && <Item label="Credit" value={money(state.credit)} />}
         <Item label="Equity" value={money(state?.equity)} />
@@ -76,7 +86,7 @@ export function TradeTab() {
   );
 }
 
-function PositionRow({ p }: { p: Position }) {
+function PositionRow({ p, selection }: { p: Position; selection?: Selection }) {
   const [confirm, setConfirm] = useState(false);
   const oneClick = useUi((s) => s.oneClick);
   const edit = useUi((s) => s.editPosition);
@@ -91,6 +101,12 @@ function PositionRow({ p }: { p: Position }) {
   return (
     <tr className="cursor-pointer border-b border-line/50 hover:bg-raised" data-ticket={p.ticket}
       onClick={() => select(p.symbol)} onDoubleClick={() => edit(p.ticket)} title="Double-click to modify or partially close">
+      {selection && (
+        <td className="td" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <input type="checkbox" aria-label={`Select position ${p.ticket}`} checked={selection.picked.includes(p.ticket)}
+            onChange={() => selection.toggle(p.ticket)} />
+        </td>
+      )}
       <td className="td">{p.ticket}</td>
       <td className="td text-muted">{time(p.opened_at)}</td>
       <td className={`td font-semibold ${p.side === "BUY" ? "text-buy" : "text-down"}`}>{p.side}</td>

@@ -4,10 +4,13 @@ import type { Spec } from "./api/types";
 import AdminApp from "./admin/AdminApp";
 import { isStaff } from "./admin/forms";
 import Chart from "./components/Chart";
+import Dashboard from "./components/Dashboard";
 import { ModifyOrderDialog, ModifyPositionDialog } from "./components/EditDialogs";
 import Login from "./components/Login";
 import MarketWatch from "./components/MarketWatch";
 import OrderModal from "./components/OrderModal";
+import Profile from "./components/Profile";
+import Reports from "./components/Reports";
 import { FundsPage, OrdersPage, PortfolioPage } from "./components/Pages";
 import SecurityDialog from "./components/SecurityDialog";
 import Ticker from "./components/Ticker";
@@ -128,7 +131,8 @@ function Terminal() {
       {/* phones: panels keep a usable height and the page scrolls; wider screens: fixed grid */}
       <div className="flex shrink-0 flex-col md:min-h-0 md:flex-1 md:shrink md:flex-row">
         {/* on phones the one-click strip needs ~150px, so give the symbol list room above it */}
-        <aside className="h-96 shrink-0 border-b border-line md:h-auto md:w-80 md:border-b-0 md:border-r">
+        {/* on phones the other screens get the whole width; the list lives on the Trade screen */}
+        <aside className={`h-96 shrink-0 border-b border-line md:block md:h-auto md:w-80 md:border-b-0 md:border-r ${page === "trade" ? "" : "hidden"}`}>
           <MarketWatch />
         </aside>
         <main className="flex min-w-0 shrink-0 flex-col md:min-h-0 md:flex-1 md:shrink">
@@ -140,7 +144,12 @@ function Terminal() {
           )}
           {page !== "trade" && (
             <div className="h-[32rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink">
-              {page === "orders" ? <OrdersPage /> : page === "portfolio" ? <PortfolioPage /> : <FundsPage />}
+              {page === "dashboard" && <Dashboard />}
+              {page === "orders" && <OrdersPage />}
+              {page === "portfolio" && <PortfolioPage />}
+              {page === "funds" && <FundsPage />}
+              {page === "reports" && <Reports />}
+              {page === "profile" && <Profile />}
             </div>
           )}
         </main>

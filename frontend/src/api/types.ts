@@ -12,6 +12,7 @@ export interface Spec {
   volume_min: string; volume_max: string; volume_step: string; stops_level_points: number;
   max_deviation_points: number;
   base_currency: string; profit_currency: string; margin_currency: string; trade_mode: string;
+  asset_class?: string;
 }
 export interface Bar { t: number; o: string; h: string; l: string; c: string; v: number }
 export interface Account {

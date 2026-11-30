@@ -4,10 +4,13 @@ import { money, signClass } from "../lib/num";
 import { useMarket } from "../store/market";
 import { useSession } from "../store/me";
 import { useTrading } from "../store/trading";
-import { ACCENTS, useTheme } from "../store/theme";
+import { useTheme } from "../store/theme";
 import { useUi, type Page } from "../store/ui";
 
-const PAGES: [Page, string][] = [["trade", "Trade"], ["orders", "Orders"], ["portfolio", "Portfolio"], ["funds", "Funds"]];
+const PAGES: [Page, string][] = [
+  ["dashboard", "Dashboard"], ["trade", "Trade"], ["orders", "Orders"], ["portfolio", "Portfolio"], ["funds", "Funds"],
+  ["reports", "Reports"],
+];
 
 export default function TopBar() {
   const page = useUi((s) => s.page);
@@ -26,7 +29,7 @@ export default function TopBar() {
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-panel px-3 py-1.5">
       <strong className="rounded bg-accent px-2 py-1 text-sm text-white">KT5</strong>
-      <nav className="flex rounded-md bg-raised p-0.5" aria-label="Main menu">
+      <nav className="flex max-w-full overflow-x-auto rounded-md bg-raised p-0.5" aria-label="Main menu">
         {PAGES.map(([id, label]) => (
           <button key={id} aria-current={page === id ? "page" : undefined} onClick={() => useUi.getState().setPage(id)}
             className={`rounded px-3 py-1 font-medium ${page === id ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>
@@ -71,29 +74,21 @@ export default function TopBar() {
         <button className="btn-primary whitespace-nowrap" disabled={login === null} onClick={() => useUi.getState().openOrder(selected, "BUY")}>
           New Order (F9)
         </button>
-        <Appearance />
-        <button className="btn" onClick={() => useUi.getState().openSecurity(true)}>Security</button>
+        <ThemeButton />
+        <button className={`btn ${page === "profile" ? "border-accent" : ""}`} onClick={() => useUi.getState().setPage("profile")}>Profile</button>
         <button className="btn" onClick={() => void api.logout()} data-account={account?.currency}>Sign out</button>
       </span>
     </header>
   );
 }
 
-const SWATCH = { blue: "bg-[#1f68dc]", indigo: "bg-[#4f46e5]", teal: "bg-[#0c7a70]", purple: "bg-[#7e3acd]" };
-
-/** Light or dark, and the highlight colour. Remembered in this browser. */
-function Appearance() {
-  const { mode, accent, set } = useTheme();
+/** Light or dark; the highlight colour is chosen on the Profile screen. */
+function ThemeButton() {
+  const { mode, set } = useTheme();
   return (
-    <span className="flex items-center gap-1.5" role="group" aria-label="Appearance">
-      <button className="btn" aria-label={`Switch to ${mode === "light" ? "dark" : "light"} theme`}
-        onClick={() => set({ mode: mode === "light" ? "dark" : "light" })}>
-        {mode === "light" ? "☾ Dark" : "☀ Light"}
-      </button>
-      {ACCENTS.map((a) => (
-        <button key={a} aria-label={`${a} colour`} aria-pressed={accent === a} title={`${a} colour`} onClick={() => set({ accent: a })}
-          className={`h-4 w-4 rounded-full ${SWATCH[a]} ${accent === a ? "ring-2 ring-ink ring-offset-1 ring-offset-panel" : ""}`} />
-      ))}
-    </span>
+    <button className="btn" aria-label={`Switch to ${mode === "light" ? "dark" : "light"} theme`}
+      onClick={() => set({ mode: mode === "light" ? "dark" : "light" })}>
+      {mode === "light" ? "☾ Dark" : "☀ Light"}
+    </button>
   );
 }

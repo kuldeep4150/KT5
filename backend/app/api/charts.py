@@ -82,7 +82,8 @@ async def specs(request: Request) -> list[dict[str, object]]:
     def num(v: Decimal) -> str:
         return format(v.normalize(), "f")
 
-    return [{"symbol": sym, "description": i.description, "digits": i.digits, "point": num(i.point),
+    return [{"symbol": sym, "description": i.description, "asset_class": i.asset_class.value,
+             "digits": i.digits, "point": num(i.point),
              "contract_size": num(i.contract_size), "volume_min": num(i.volume_min), "volume_max": num(i.volume_max),
              "volume_step": num(i.volume_step), "stops_level_points": i.stops_level_points,
              "max_deviation_points": i.max_deviation_points,

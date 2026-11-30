@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { D, money, signClass } from "../lib/num";
 import { useTrading } from "../store/trading";
+import { Modal, Stats } from "./ui";
 import { HistoryTab, OrdersTab, TradeTab } from "./Toolbox";
 
 function Page({ title, tabs, children }: { title: string; tabs?: React.ReactNode; children: React.ReactNode }) {
@@ -37,39 +38,88 @@ export function OrdersPage() {
 }
 
 export function PortfolioPage() {
-  const floating = useTrading((s) => s.state?.floating);
+  const state = useTrading((s) => s.state);
+  const positions = useTrading((s) => s.positions);
+  const close = useTrading((s) => s.close);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [asking, setAsking] = useState<number[] | null>(null); // the tickets named in the question
+  const [closing, setClosing] = useState(false);
+  const chosen = positions.filter((p) => picked.includes(p.ticket)); // closed ones drop out by themselves
+  const named = positions.filter((p) => asking?.includes(p.ticket));
+
+  const closeNamed = async () => {
+    const tickets = asking ?? [];
+    setAsking(null);
+    setClosing(true);
+    // one after another, each as an ordinary close with its own journal line; only what was confirmed
+    for (const ticket of tickets) {
+      const p = useTrading.getState().positions.find((x) => x.ticket === ticket);
+      if (p) await close(p);
+    }
+    setPicked([]);
+    setClosing(false);
+  };
+
   return (
     <Page title="Portfolio" tabs={
-      <span className="ml-auto py-2"><span className="text-muted">Unrealised profit and loss </span>
-        <b className={`text-sm ${signClass(floating)}`}>{money(floating)}</b></span>
+      <span className="ml-auto py-1.5">
+        <button className="rounded bg-sell px-3 py-1 font-semibold text-white disabled:opacity-40" disabled={!chosen.length || closing}
+          onClick={() => setAsking(chosen.map((p) => p.ticket))}>
+          {closing ? "Closing…" : `Close selected (${chosen.length})`}
+        </button>
+      </span>
     }>
-      <TradeTab />
+      <div className="flex h-full flex-col">
+        <Stats label="Portfolio summary" items={[
+          ["Open positions", String(positions.length)],
+          ["Unrealised P/L", money(state?.floating), signClass(state?.floating)],
+          ["Used margin", money(state?.margin)],
+          ["Equity", money(state?.equity)],
+        ]} />
+        <div className="min-h-0 flex-1">
+          <TradeTab selection={{
+            picked,
+            toggle: (t) => setPicked((v) => (v.includes(t) ? v.filter((x) => x !== t) : [...v, t])),
+            all: setPicked,
+          }} />
+        </div>
+      </div>
+      {asking && (
+        <Modal title={`Close ${named.length} position${named.length === 1 ? "" : "s"}`} onClose={() => setAsking(null)}>
+          <ul className="mb-3 space-y-1">
+            {named.map((p) => (
+              <li key={p.ticket} className="flex justify-between gap-3">
+                <span>#{p.ticket} {p.side} {p.volume} {p.symbol}</span><b className={signClass(p.profit)}>{money(p.profit)}</b>
+              </li>
+            ))}
+          </ul>
+          <p className="mb-3 text-muted">Each closes at the market price, which may differ from the figure shown.</p>
+          <div className="flex justify-end gap-2">
+            <button className="btn" onClick={() => setAsking(null)}>Cancel</button>
+            <button className="rounded bg-sell px-4 py-1 font-semibold text-white disabled:opacity-40" disabled={!named.length}
+              onClick={() => void closeNamed()}>Close now</button>
+          </div>
+        </Modal>
+      )}
     </Page>
   );
 }
 
 export function FundsPage() {
   const state = useTrading((s) => s.state);
-  const cards: [string, string, string?][] = [
-    ["Balance", money(state?.balance)],
-    ["Credit", money(state?.credit)],
-    ["Equity", money(state?.equity)],
-    ["Used margin", money(state?.margin)],
-    ["Available margin", money(state?.free_margin), state && D(state.free_margin).lt(0) ? "text-down" : ""],
-    ["Margin level", state?.margin_level ? `${state.margin_level}%` : "—", state?.margin_call ? "text-warn" : ""],
-    ["Unrealised P/L", money(state?.floating), signClass(state?.floating)],
-  ];
   return (
     <Page title="Funds" tabs={<span className="ml-auto text-muted">{state?.currency}</span>}>
       <div className="flex h-full flex-col">
-        <dl className="grid shrink-0 grid-cols-2 gap-2 border-b border-line bg-bg p-3 lg:grid-cols-4" aria-label="Funds summary">
-          {cards.map(([label, value, cls]) => (
-            <div key={label} className="rounded border border-line bg-panel px-3 py-2">
-              <dt className="text-muted">{label}</dt>
-              <dd className={`text-base font-semibold ${cls ?? ""}`}>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <Stats label="Funds summary" items={[
+          ["Balance", money(state?.balance)],
+          ["Credit", money(state?.credit)],
+          ["Equity", money(state?.equity)],
+          ["Used margin", money(state?.margin)],
+          ["Available margin", money(state?.free_margin), state && D(state.free_margin).lt(0) ? "text-down" : ""],
+          ["Margin level", state?.margin_level ? `${state.margin_level}%` : "—", state?.margin_call ? "text-warn" : ""],
+          ["Unrealised P/L", money(state?.floating), signClass(state?.floating)],
+        ]} />
+        <p className="border-y border-line px-3 py-1.5 text-muted">To add or withdraw funds, contact your administrator.</p>
         <div className="min-h-0 flex-1"><HistoryTab views={["balance"]} /></div>
       </div>
     </Page>
