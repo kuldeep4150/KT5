@@ -331,18 +331,18 @@ async def test_cancel_and_expire_pending(env):
     assert (await env.get(Order, b.order_ticket)).state == OrderState.EXPIRED
 
 
-async def test_stop_loss_closes_at_market_with_slippage(env):
+async def test_stop_loss_closes_at_its_set_price_even_after_a_gap(env):
     login = await env.account()
     r = await env.order(login, BUY, "1", sl=D("1.07500"))
     env.tick("EURUSD", "1.07400", "1.07402")  # gapped through: STANDARD bid 1.07395
     assert await env.worker.process_symbol("EURUSD") >= 1
     pos = await env.get(Position, r.position_ticket)
-    assert (pos.status, pos.close_reason, pos.price_close) == (PositionStatus.CLOSED, TradeReason.SL, D("1.07395"))
+    assert (pos.status, pos.close_reason, pos.price_close) == (PositionStatus.CLOSED, TradeReason.SL, D("1.07500"))
     async with env.sm() as s:
         out = await s.scalar(select(Deal).where(Deal.position_ticket == r.position_ticket,
                                                 Deal.entry == DealEntry.OUT))
-    assert (out.reason, out.price_requested, out.slippage_points) == (TradeReason.SL, D("1.07500"), D("105"))
-    assert out.profit == D("-612.00")
+    assert (out.reason, out.price_requested, out.slippage_points) == (TradeReason.SL, D("1.07500"), D("0"))
+    assert (out.price, out.quote_bid, out.profit) == (D("1.07500"), D("1.07395"), D("-507.00"))
 
 
 async def test_take_profit(env):
@@ -350,7 +350,8 @@ async def test_take_profit(env):
     r = await env.order(login, SELL, "1", tp=D("1.07000"))
     env.tick("EURUSD", "1.06990", "1.06992")  # STANDARD ask 1.06997 <= TP
     assert await env.worker.process_symbol("EURUSD") >= 1
-    assert (await env.get(Position, r.position_ticket)).close_reason == TradeReason.TP
+    pos = await env.get(Position, r.position_ticket)
+    assert (pos.close_reason, pos.price_close) == (TradeReason.TP, D("1.07000"))  # not the better market price
 
 
 async def test_a_batch_runs_stops_and_pendings_but_only_for_watched_symbols(env, monkeypatch):
@@ -373,6 +374,52 @@ async def test_a_batch_runs_stops_and_pendings_but_only_for_watched_symbols(env,
     assert seen == ["EURUSD"]
     assert (await env.get(Position, stopped.position_ticket)).close_reason == TradeReason.SL
     assert (await env.get(Order, waiting.order_ticket)).state == OrderState.FILLED
+
+
+@pytest.mark.parametrize(("sl", "tp", "spike", "why"), [
+    ("1.07500", None, ("1.07400", "1.07402"), TradeReason.SL),
+    (None, "1.08500", ("1.08600", "1.08602"), TradeReason.TP),
+])
+async def test_a_level_reached_for_a_moment_still_closes_at_that_level(env, sl, tp, spike, why):
+    worker = TriggerWorker(env.sm, env.engine, env.cache, lambda: env.table, touch=True)
+    login = await env.account()
+    r = await env.order(login, BUY, "1", sl=sl and D(sl), tp=tp and D(tp))
+    await asyncio.sleep(1.2)  # past the clock margin
+    env.tick("EURUSD", *spike)
+    env.tick("EURUSD", "1.08000", "1.08002")  # back before the worker looks
+    await worker.process_batch({"EURUSD"})
+    pos = await env.get(Position, r.position_ticket)
+    assert (pos.status, pos.close_reason, pos.price_close) == (PositionStatus.CLOSED, why, D(sl or tp))
+    async with env.sm() as s:
+        deal = await s.scalar(select(Deal).where(Deal.position_ticket == r.position_ticket,
+                                                 Deal.entry == DealEntry.OUT))
+    assert deal.quote_bid == D(spike[0]) - D("0.00005")  # the quote that reached it
+    assert not worker._seen
+
+
+async def test_prices_from_before_a_level_was_set_never_close_it(env):
+    worker = TriggerWorker(env.sm, env.engine, env.cache, lambda: env.table, touch=True)
+    login = await env.account()
+    r = await env.order(login, BUY, "1")
+    env.tick("EURUSD", "1.07400", "1.07402")
+    env.tick("EURUSD", "1.08000", "1.08002")
+    await env.tx(env.engine.modify_position, login=login, ticket=r.position_ticket, sl=D("1.07500"), tp=None)
+    await worker.process_symbol("EURUSD")
+    assert (await env.get(Position, r.position_ticket)).status == PositionStatus.OPEN
+
+
+async def test_a_touch_waits_while_there_is_no_live_price(env):
+    worker = TriggerWorker(env.sm, env.engine, env.cache, lambda: env.table, touch=True)
+    login = await env.account()
+    r = await env.order(login, BUY, "1", sl=D("1.07500"))
+    await asyncio.sleep(1.2)
+    env.tick("EURUSD", "1.07400", "1.07402")
+    env.tick("EURUSD", "1.08000", "1.08002", status=QuoteStatus.STALE)
+    await worker.process_symbol("EURUSD")
+    assert (await env.get(Position, r.position_ticket)).status == PositionStatus.OPEN
+    env.tick("EURUSD", "1.08000", "1.08002")
+    await worker.process_symbol("EURUSD")
+    assert (await env.get(Position, r.position_ticket)).price_close == D("1.07500")
 
 
 async def test_nothing_triggers_on_a_suspect_price(env):

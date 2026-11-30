@@ -16,8 +16,14 @@ B-book execution in **hedging mode**. Code: `backend/app/engine/` (`rules.py` pu
   | close BUY | bid |
   | close SELL | ask |
 
-  Triggered SL/TP and pending orders also fill at the **market price at trigger time**. The engine never invents a
-  price. Slippage against the trigger level is recorded in `deals.slippage_points` (positive = worse for the client).
+  A triggered **SL or TP fills at its set level (guaranteed)**, even if the market gapped past it: the company carries
+  the difference, and a client can profit from this around news or a market opening. The
+  quote that triggered it is stored in `deals.quote_bid`/`quote_ask`, so the exposure can be measured.
+  With `KT5_RUN_WORKERS=true` (the worker inside the web service) a level reached only for a moment also closes: every
+  received price is kept until checked, and counts if it arrived at least 1 s after the level was set. The standalone
+  worker sees only the current price. Neither can act on a price it never received (feed, Redis or server down).
+  Triggered pending orders still fill at the **market price at trigger time**, with slippage against the trigger level
+  in `deals.slippage_points` (positive = worse for the client). Stop-out closes at the market.
 * **One transaction per request.** The API commits **before** it responds, so nothing is confirmed that isn't
   stored. Profit, commission and swap are booked through the ledger (Phase E) in the same transaction.
 * **Hedging:** every fill opens a new position ticket. Closes target one ticket, partial closes reduce only that

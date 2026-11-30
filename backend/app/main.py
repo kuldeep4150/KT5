@@ -29,6 +29,7 @@ from app.api.trading import router as trading_router
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.ratelimit import RateLimiter
+from app.embedded import start_workers
 from app.engine.service import TradingEngine
 from app.finance.fx import LiveRates
 from app.market.cache import QuoteCache
@@ -88,6 +89,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                                               st.quote_expiry_interval_ms / 1000), name="quote-expiry"),
         asyncio.create_task(pricing.refresh_loop(SessionLocal, st.pricing_refresh_s), name="pricing"),
     ]
+    if st.run_workers:
+        tasks += start_workers(st, SessionLocal, app.state.engine, app.state.risk, cache, pricing)
     try:
         yield
     finally:

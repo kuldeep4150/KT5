@@ -60,3 +60,10 @@ services:
       # 3 = Cloudflare and Render in front (seen live 2026-11-29); recheck the audit log (deploy-render.md)
       - key: KT5_TRUSTED_PROXY_HOPS
         value: "3"
+      # stop-loss, take-profit and stop-out run in the website, next to the database
+      - key: KT5_RUN_WORKERS
+        value: "true"
+      - key: KT5_DB_POOL_SIZE
+        value: "5"
+      - key: KT5_DB_MAX_OVERFLOW
+        value: "5"

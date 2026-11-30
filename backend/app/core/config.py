@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     database_ca_file: str | None = None
     # built web terminal for the API to serve itself (app/web.py); unset when Nginx does it
     web_dir: str | None = None
+    # run the stop-loss/take-profit, pending order and stop-out workers inside the API process: next to the
+    # database they act at once (for hosting without background workers). One API process only.
+    run_workers: bool = False
     # how many proxies in front of the API append to X-Forwarded-For; 0 = ignore the header
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
 

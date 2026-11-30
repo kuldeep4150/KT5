@@ -11,6 +11,10 @@ Each candidate then runs in its own transaction through the engine, which
 re-evaluates it under lock against the current price. Every second, expired
 pending orders are swept.
 
+With `touch=True` (the worker inside the web service) every price received is remembered
+until it has been checked, so a stop reached for a moment still closes after the price
+has moved back. That compares times with the database's, so both clocks must be right.
+
 The database is the source of truth (no in-memory index to drift). The queries
 use ix_positions_open_by_instrument and ix_orders_active_pending.
 """
@@ -20,7 +24,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from collections import deque
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -32,18 +38,20 @@ from app.core.heartbeat import beat
 from app.core.lifecycle import run_service
 from app.engine.service import TradingEngine
 from app.market.cache import QuoteCache
-from app.market.pricing import PricingTable, RawQuote
+from app.market.pricing import PricedQuote, PricingTable, RawQuote, apply_markup
 from app.market.quote import QuoteStatus
 from app.models import Order, Position, TradingAccount
 from app.models.enums import OrderState, OrderType, PositionStatus, Side
 
 log = logging.getLogger(__name__)
 
+SEEN_MAX = 2000  # prices kept per symbol while they wait to be checked (oldest dropped first)
+
 
 class TriggerWorker:
     def __init__(self, sm: async_sessionmaker, engine: TradingEngine, cache: QuoteCache,
                  pricing: Callable[[], PricingTable], *, min_interval_ms: int = 20,
-                 expiry_interval_s: float = 1.0) -> None:
+                 expiry_interval_s: float = 1.0, touch: bool = False) -> None:
         self.sm = sm
         self.engine = engine
         self.pricing = pricing
@@ -52,10 +60,15 @@ class TriggerWorker:
         self._dirty: set[str] = set()
         self._wake = asyncio.Event()
         self.executed = 0
+        self.touch = touch
+        self._seen: dict[str, deque[tuple[datetime, RawQuote]]] = {}
+        self._failed = False
         cache.add_listener(self._on_quote)
 
     def _on_quote(self, q: RawQuote) -> None:
         if q.status == QuoteStatus.OK:  # nothing can trigger on a stale/suspect price
+            if self.touch:
+                self._seen.setdefault(q.symbol, deque(maxlen=SEEN_MAX)).append((self.engine.clock(), q))
             self._dirty.add(q.symbol)
             self._wake.set()
 
@@ -66,24 +79,28 @@ class TriggerWorker:
                 await s.commit()
                 return result
             except ApiError as exc:  # e.g. pending order rejected for margin: the rejection is kept
+                self._failed = True
                 if exc.commit:
                     await s.commit()
                 else:
                     await s.rollback()
                 log.info("trigger %s %s -> %s", fn.__name__, kw, exc.code)
             except Exception:
+                self._failed = True
                 await s.rollback()
-                log.exception("trigger %s %s failed", fn.__name__, kw)
+                log.exception("trigger %s %s failed", fn.__name__, getattr(kw, "keys", list)())
         return None
 
     async def _candidates(self, s: AsyncSession, instrument_id: int, group_id: int, bid: Decimal,
-                          ask: Decimal) -> tuple[list[int], list[int]]:
+                          ask: Decimal, seen: list[tuple[datetime, PricedQuote]]) -> tuple[list[int], list[int]]:
+        bids = [bid, *(q.bid for _, q in seen)]
+        asks = [ask, *(q.ask for _, q in seen)]
         stops = (await s.scalars(
             select(Position.ticket).join(TradingAccount, TradingAccount.login == Position.account_login).where(
                 Position.instrument_id == instrument_id, Position.status == PositionStatus.OPEN,
                 TradingAccount.group_id == group_id,
-                or_(and_(Position.side == Side.BUY, or_(Position.sl >= bid, Position.tp <= bid)),
-                    and_(Position.side == Side.SELL, or_(Position.sl <= ask, Position.tp >= ask)))))).all()
+                or_(and_(Position.side == Side.BUY, or_(Position.sl >= min(bids), Position.tp <= max(bids))),
+                    and_(Position.side == Side.SELL, or_(Position.sl <= max(asks), Position.tp >= min(asks))))))).all()
         pendings = (await s.scalars(
             select(Order.ticket).join(TradingAccount, TradingAccount.login == Order.account_login).where(
                 Order.instrument_id == instrument_id, Order.state == OrderState.PLACED,
@@ -107,10 +124,13 @@ class TriggerWorker:
     async def process_batch(self, symbols: set[str]) -> None:
         if not symbols:
             return
+        waiting = {symbol: len(self._seen.get(symbol, ())) for symbol in symbols}
         watched = await self.watched()
         for symbol in sorted(symbols):
             groups = self.pricing().groups_for(symbol, include_disabled=True)
             if not any(sp.instrument_id in watched for _, sp in groups):
+                for _ in range(min(waiting[symbol], len(self._seen.get(symbol, ())))):
+                    self._seen[symbol].popleft()  # nothing could have been reached by these
                 continue
             try:
                 await self.process_symbol(symbol)
@@ -120,23 +140,41 @@ class TriggerWorker:
     async def process_symbol(self, symbol: str) -> int:
         """Run every trigger that is crossed for `symbol` right now. Returns how many executed."""
         done = 0
+        seen = list(self._seen.pop(symbol, ()))
+        unchecked = True  # until every group has been looked at without a failure
+        self._failed = False
+        try:
+            done, unchecked = await self._process(symbol, seen)
+        finally:
+            if unchecked and seen:  # keep them, ahead of anything newer, for the next pass
+                self._seen[symbol] = deque([*seen, *self._seen.get(symbol, ())], maxlen=SEEN_MAX)
+        self.executed += done
+        return done
+
+    async def _process(self, symbol: str, seen: list[tuple[datetime, RawQuote]]) -> tuple[int, bool]:
+        done, unpriced = 0, False
         # include groups where the symbol is disabled: their OPEN positions still need SL/TP
         for gid, sp in self.pricing().groups_for(symbol, include_disabled=True):
             r = self.engine.prices.executable(gid, symbol, closing=True)
             if not r.ok:
+                unpriced = True
                 continue
+            priced = []
+            for at, raw in seen:
+                with contextlib.suppress(ValueError):  # unpriceable with today's markup
+                    priced.append((at, apply_markup(raw, sp)))
             async with self.sm() as s:
-                stops, pendings = await self._candidates(s, sp.instrument_id, gid, r.quote.bid, r.quote.ask)
+                stops, pendings = await self._candidates(s, sp.instrument_id, gid, r.quote.bid, r.quote.ask,
+                                                         priced)
             if not sp.enabled:
                 pendings = []  # no new positions in a disabled symbol
             for ticket in stops:  # protect existing positions before opening new ones
-                if await self._run(self.engine.trigger_stop, position_ticket=ticket) is not None:
+                if await self._run(self.engine.trigger_stop, position_ticket=ticket, seen=priced) is not None:
                     done += 1
             for ticket in pendings:
                 if await self._run(self.engine.trigger_pending, order_ticket=ticket) is not None:
                     done += 1
-        self.executed += done
-        return done
+        return done, unpriced or self._failed
 
     async def expire(self) -> int:
         """Each order in its own short transaction: one sweep must not hold many accounts' locks

@@ -3,8 +3,9 @@
 Execution model
 * Market orders fill server-side at the CURRENT executable, group-priced quote
   (PriceService.executable): BUY at ask, SELL at bid; closing a BUY at bid, a SELL
-  at ask. Triggered SL/TP and pending orders also fill at the market price at
-  trigger time (never a made-up price); slippage vs the trigger level is recorded.
+  at ask. A triggered SL/TP fills at its SET level, even if the market has moved
+  past it (the company carries the difference; the quote is stored on the deal).
+  Triggered pending orders fill at the market price; their slippage is recorded.
 * Each request is ONE transaction: the caller commits, and only then is the result
   returned to the client. Nothing is confirmed before the commit.
 * Lock order is always: trading account row -> position/order row. Client actions,
@@ -21,7 +22,7 @@ Execution model
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
@@ -111,6 +112,9 @@ def _utc_now() -> datetime:
 def _ts(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, tz=UTC)
 
+
+# the level's time is the database's, a quote's arrival this process's: allow their clocks to differ
+SEEN_MARGIN = timedelta(seconds=1)
 
 @dataclass(frozen=True, slots=True)
 class OrderRequest:
@@ -415,7 +419,10 @@ class TradingEngine:
                           q: PricedQuote, reason: TradeReason, requested: Decimal | None) -> ExecResult:
         now = self.clock()
         acct_ccy = ctx.acct.currency.value
-        price = close_price(pos.side, q.bid, q.ask)
+        # A stop-loss or take-profit closes at the level the client set (guaranteed); `q` only
+        # shows that it was reached. Everything else closes at the market.
+        guaranteed = reason in (TradeReason.SL, TradeReason.TP) and requested is not None
+        price = requested if guaranteed else close_price(pos.side, q.bid, q.ask)
         profit = profit_in_account_ccy(pos.side, volume, ctx.spec, pos.price_open, price, acct_ccy, self.rates)
         conv = rate(self.rates, ctx.spec.profit_currency, acct_ccy)
         if profit is None or conv is None:
@@ -533,7 +540,8 @@ class TradingEngine:
 
     async def close(self, s: AsyncSession, *, login: int, ticket: int, volume: Decimal | None = None,
                     price: Decimal | None = None, deviation_points: int | None = None,
-                    client_request_id: str | None = None, reason: TradeReason = TradeReason.CLIENT) -> ExecResult:
+                    client_request_id: str | None = None, reason: TradeReason = TradeReason.CLIENT,
+                    trigger_quote: PricedQuote | None = None) -> ExecResult:
         acct = await ledger.lock_account(s, login)  # account first, then the position
         pos = await self._locked_position(s, login, ticket)
         ctx = await self._ctx(s, acct.login, instrument_id=pos.instrument_id)
@@ -572,6 +580,8 @@ class TradingEngine:
             closing_side = Side.SELL if pos.side == Side.BUY else Side.BUY
             if slippage_points(closing_side, price, fill, ctx.inst.digits) > dev:
                 raise self._fail(order, "REQUOTE", f"price moved to {fill} (more than {dev} points)")
+        if trigger_quote is not None and reason in (TradeReason.SL, TradeReason.TP):
+            q = trigger_quote  # the deal keeps the quote that reached the level
         return await self._fill_close(s, ctx, order, pos, vol, q, reason, price)
 
     async def modify_position(self, s: AsyncSession, *, login: int, ticket: int, sl: Decimal | None,
@@ -686,8 +696,11 @@ class TradingEngine:
             raise self._fail(o, "INVALID_STOPS", "market gapped past the order's SL/TP")
         return await self._fill_open(s, ctx, o, side, o.volume_initial, q, o.reason, o.sl, o.tp, o.price_trigger)
 
-    async def trigger_stop(self, s: AsyncSession, *, position_ticket: int) -> ExecResult | None:
-        """Close a position whose SL or TP is hit NOW (re-checked under lock)."""
+    async def trigger_stop(self, s: AsyncSession, *, position_ticket: int,
+                           seen: Sequence[tuple[datetime, PricedQuote]] = ()) -> ExecResult | None:
+        """Close a position whose SL or TP is hit now, or was reached by one of the `seen` quotes
+        (arrival time, group price) received after its levels were last set, even if the price has
+        since moved back. Re-checked under lock; needs a live price to book the close."""
         login = await s.scalar(select(Position.account_login).where(Position.ticket == position_ticket))
         if login is None:
             return None
@@ -700,11 +713,24 @@ class TradingEngine:
             q = self._quote(ctx, closing=True)
         except ApiError:
             return None
-        why = stop_hit(pos.side, pos.sl, pos.tp, q.bid, q.ask)
+        why, touched = None, None
+        if seen:
+            since = await s.scalar(select(func.max(PositionEvent.created_at)).where(
+                PositionEvent.position_ticket == position_ticket,
+                PositionEvent.event_type.in_((PositionEventType.OPENED, PositionEventType.SLTP_MODIFIED))))
+            if since is not None:
+                since += SEEN_MARGIN  # a quote from before the level existed must never count
+                for at, old in seen:  # oldest first: whichever level was reached first wins
+                    if at > since and (why := stop_hit(pos.side, pos.sl, pos.tp, old.bid, old.ask)) is not None:
+                        touched = old
+                        break
+        if why is None:
+            why = stop_hit(pos.side, pos.sl, pos.tp, q.bid, q.ask)
         if why is None:
             return None
         level = pos.sl if why == TradeReason.SL else pos.tp
-        return await self.close(s, login=login, ticket=position_ticket, price=level, reason=why)
+        return await self.close(s, login=login, ticket=position_ticket, price=level, reason=why,
+                                trigger_quote=touched)
 
     async def due_for_expiry(self, s: AsyncSession) -> list[int]:
         now = self.clock()

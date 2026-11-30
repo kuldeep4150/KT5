@@ -28,6 +28,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 from render_database_url import build
@@ -38,6 +39,7 @@ LOCK_PORT = 7398  # held while running, so the workers can't be started twice
 RESTART_DELAY_S = 5
 SOURCE = "mt5-feed-1"  # the name the MT5 bridge signs in with
 MT5_CHECK_S = 30
+AWAKE_S = 300  # a free website sleeps after 15 quiet minutes, and its stop-loss worker with it
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 # the restricted role only: the owner's address must never be stored on a server
 APP_URL = re.compile(r"postgresql\+asyncpg://kt5_app\.\w+:[^@\s]+@[^@\s]+")
@@ -156,6 +158,17 @@ def forward(name: str, stream) -> None:
         log.info(f"[{name}] {line.rstrip()}")
 
 
+def keep_awake(env: dict[str, str]) -> None:
+    site = re.search(r"https://[^\"'\],]+", env.get("KT5_ALLOWED_ORIGINS", ""))
+    while site:
+        try:
+            with urllib.request.urlopen(site[0].rstrip("/") + "/health", timeout=90) as answer:
+                answer.read()
+        except OSError as error:
+            log.info(f"{time.ctime()} website did not answer: {error}")
+        time.sleep(AWAKE_S)
+
+
 def serve(env: dict[str, str], terminal: str | None, logs: Path, programs: tuple[str, ...] = PROGRAMS) -> int:
     """Unattended: no window. Keeps the programs, and MT5 if its path is given, running."""
     lock = socket.socket()
@@ -175,6 +188,7 @@ def serve(env: dict[str, str], terminal: str | None, logs: Path, programs: tuple
     restart_at = dict.fromkeys(programs, 0.0)
     check_at, missed = 0.0, 1  # 1: open MT5 at once
     log.info(f"{time.ctime()} KT5 server started")
+    threading.Thread(target=keep_awake, args=(env,), daemon=True).start()
     try:
         while True:
             now = time.monotonic()
