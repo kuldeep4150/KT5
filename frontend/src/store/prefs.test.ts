@@ -12,6 +12,6 @@ describe("preferences", () => {
   it("are what the terminal starts from after a reset", () => {
     usePrefs.getState().save({ lots: "0.25", start: "trade" });
     useUi.getState().reset();
-    expect(useUi.getState()).toMatchObject({ lots: "0.25", page: "trade", oneClick: false });
+    expect(useUi.getState()).toMatchObject({ lots: "0.25", page: "trade" });
   });
 });

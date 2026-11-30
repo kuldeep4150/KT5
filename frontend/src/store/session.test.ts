@@ -5,13 +5,12 @@ import { useTrading } from "./trading";
 import { useUi } from "./ui";
 
 describe("sign-out", () => {
-  it("clears account data, the journal and one-click trading", () => {
-    useUi.getState().setOneClick(true);
+  it("clears account data, the journal and open windows", () => {
     useUi.getState().editPosition(80000001);
     journal("ok", "Trade", "order #1 filled");
     useTrading.setState({ login: 1000001 });
     resetSession();
-    expect(useUi.getState()).toMatchObject({ oneClick: false, editTicket: null, orderSymbol: null });
+    expect(useUi.getState()).toMatchObject({ editTicket: null, orderSymbol: null });
     expect(useJournal.getState().entries).toEqual([]);
     expect(useTrading.getState()).toMatchObject({ login: null, positions: [], accounts: [] });
   });

@@ -88,7 +88,6 @@ export function TradeTab({ selection }: { selection?: Selection }) {
 
 function PositionRow({ p, selection }: { p: Position; selection?: Selection }) {
   const [confirm, setConfirm] = useState(false);
-  const oneClick = useUi((s) => s.oneClick);
   const edit = useUi((s) => s.editPosition);
   const select = useMarket((s) => s.select);
   const close = useTrading((s) => s.close);
@@ -122,7 +121,7 @@ function PositionRow({ p, selection }: { p: Position; selection?: Selection }) {
         <button className="btn px-1.5 py-0" aria-label={`Modify position ${p.ticket}`} onClick={() => edit(p.ticket)}>✎</button>{" "}
         <button className={`btn px-1.5 py-0 ${confirm ? "border-down bg-sell text-white" : ""}`} disabled={busy}
           aria-label={confirm ? `Confirm close position ${p.ticket}` : `Close position ${p.ticket}`}
-          onClick={() => { if (oneClick || confirm) { setConfirm(false); void close(p); } else setConfirm(true); }}>
+          onClick={() => { if (confirm) { setConfirm(false); void close(p); } else setConfirm(true); }}>
           {confirm ? "Close?" : "✕"}
         </button>
       </td>

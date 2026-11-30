@@ -52,6 +52,12 @@ function applyView(c: IChartApi) {
   if (autoScroll) scale.scrollToPosition(room, false);
 }
 
+/** The buttons on the chart stay left of the price scale, which widens with longer prices. */
+function reportPriceWidth(c: IChartApi, wrapper: HTMLElement | null | undefined) {
+  const width = c.priceScale("right").width();
+  if (wrapper && width > 0) wrapper.style.setProperty("--price-width", `${width}px`);
+}
+
 /** On each price: come back to the newest candle if the view has been moved away from it. */
 function follow(c: IChartApi) {
   const scale = c.timeScale();
@@ -60,7 +66,7 @@ function follow(c: IChartApi) {
 }
 
 export default function Chart() {
-  const { autoScroll, shift, toggle } = useChartView();
+  const { autoScroll, shift, panel, toggle } = useChartView();
   const symbol = useMarket((s) => s.selected);
   const digits = useMarket((s) => s.specs[s.selected]?.digits);
   const [tf, setTf] = useState<Timeframe>("M5");
@@ -152,6 +158,7 @@ export default function Chart() {
           indicators();
           values();
           applyView(c);
+          requestAnimationFrame(() => alive && reportPriceWidth(c, box.current?.parentElement)); // after it is drawn
           if (!useChartView.getState().autoScroll) c.timeScale().scrollToRealTime(); // a new chart starts at the present
           ready = true;
           setStatus(bars.length ? "" : "No history yet");
@@ -172,6 +179,7 @@ export default function Chart() {
       indicators();
       values();
       follow(c);
+      reportPriceWidth(c, box.current?.parentElement);
       setStatus("");
     });
 
@@ -223,6 +231,10 @@ export default function Chart() {
             <path d="M8.5 2v12M15 8H10M12.5 5.5 10 8l2.5 2.5" />
           </ScrollButton>
         </span>
+        <button type="button" aria-pressed={panel} title="Show or hide the SELL / BUY buttons on the chart" onClick={() => toggle("panel")}
+          className={`ml-1 rounded border px-1.5 py-0.5 ${panel ? "border-accent bg-accent/15 text-ink" : "border-line text-muted hover:text-ink"}`}>
+          1-Click
+        </button>
         <span className="ml-auto text-muted">{status || "Bid · UTC"}</span>
       </div>
       {/* the buttons sit beside the chart element, so a click on them never reaches the chart */}

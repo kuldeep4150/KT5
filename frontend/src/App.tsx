@@ -123,7 +123,6 @@ function Terminal() {
         ui.openAlert(null);
         ui.editPosition(null);
         ui.editPending(null);
-        ui.setAskOneClick(false);
       }
     };
     window.addEventListener("keydown", onKey);
