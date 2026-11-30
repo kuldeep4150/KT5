@@ -48,20 +48,25 @@ def database_url() -> str | None:
         return build()
     print("\nOn your own PC double-click 'Copy database address', then paste it here")
     print("(right-click), and press Enter. Nothing appears; that is normal.")
-    url = getpass.getpass("Database address: ").strip()
-    if APP_URL.fullmatch(url):
+    url = pasted("Database address: ")
+    if APP_URL.fullmatch(url) and url.count("://") == 1:
         return url
     print("That is not the address 'Copy database address' gives.")
     return None
+
+
+def pasted(prompt: str) -> str:
+    """A hidden paste, without the invisible character Ctrl+V leaves in old Windows consoles."""
+    return re.sub(r"[\x00-\x20\x7f]", "", getpass.getpass(prompt))
 
 
 def create_settings(path: Path) -> bool:
     print("First start: a few settings are needed.\n")
     print("In Render open kt5-redis and copy the EXTERNAL connection address (it starts with")
     print("rediss://). Right-click here to paste it, then press Enter. Nothing appears; that is normal.")
-    redis = getpass.getpass("Key Value external address: ").strip()
-    if not re.fullmatch(r"rediss://\S+", redis):
-        print("That is not an external address: it must start with rediss://")
+    redis = pasted("Key Value external address: ")
+    if not re.fullmatch(r"rediss://\S+", redis) or redis.count("://") != 1:
+        print("That is not an external address: it must start with rediss:// and be pasted only once.")
         return False
     site = input("\nWebsite address [https://kt5-web.onrender.com]: ").strip().rstrip("/")
     site = site or "https://kt5-web.onrender.com"
@@ -132,10 +137,17 @@ def supervise(env: dict[str, str]) -> int:
         lock.close()
 
 
-def mt5_running() -> bool:
-    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq terminal64.exe", "/NH"], capture_output=True,
-                         text=True, errors="replace", creationflags=NO_WINDOW)
-    return "terminal64.exe" in out.stdout.lower()
+def mt5_running(terminal: str) -> bool:
+    """Is THIS copy of MT5 open? A server may hold several. If Windows can't say, assume it is."""
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                              "Get-Process | Where-Object Name -eq terminal64 | ForEach-Object Path; 'listed'"],
+                             capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW,
+                             timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    lines = [os.path.normcase(line.strip()) for line in out.stdout.splitlines()]
+    return "listed" not in out.stdout or os.path.normcase(terminal) in lines
 
 
 def forward(stream) -> None:
@@ -173,7 +185,7 @@ def serve(env: dict[str, str], terminal: str | None, logs: Path) -> int:
                 threading.Thread(target=forward, args=(gateway.stdout,), daemon=True).start()
             if terminal and now >= check_at:
                 check_at = now + MT5_CHECK_S
-                missed = 0 if mt5_running() else missed + 1
+                missed = 0 if mt5_running(terminal) else missed + 1
                 if missed >= 2:  # twice, so that an MT5 self-update is not interrupted
                     log.info(f"{time.ctime()} opening MT5")
                     try:

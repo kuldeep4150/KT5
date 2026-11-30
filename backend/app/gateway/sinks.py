@@ -1,5 +1,5 @@
-"""Gateway outputs. The live path (Redis) is awaited; DB writes are queued and
-batched so a slow database can never delay price distribution."""
+"""Gateway outputs. Nothing here makes the bridge reader wait for the network: Redis writes
+and DB writes are queued and batched, so a distant or slow server cannot make prices fall behind."""
 
 from __future__ import annotations
 
@@ -107,6 +107,93 @@ class RedisQuoteSink:
                 log.exception("redis publish failed")
 
 
+class QueuedQuoteSink:
+    """Writes to Redis from one background task, in order. Whatever arrived while a round trip
+    was in flight goes out together in the next one, so the delay stays near one round trip
+    however many frames the bridge sends.
+
+    A price that has waited longer than `max_age_s` (Redis slow or down) is dropped, never
+    published late: consumers time quotes by arrival and would take it for a fresh one. Until a
+    newer price for that symbol gets through, its keepalives are dropped too."""
+
+    def __init__(self, redis: Redis, *, max_age_s: float = 2.0, timeout_s: float = 5.0,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self._r = redis
+        self._max_age = max_age_s
+        self._timeout = timeout_s
+        self._clock = clock
+        self._pending: list[tuple[float, str, Any]] = []
+        self._wake = asyncio.Event()
+        self._lost: set[str] = set()  # symbols whose newest price never reached Redis
+        self._last_error_log = 0.0
+        self.dropped = 0
+
+    async def publish(self, quotes: list[Quote]) -> None:
+        self._add("tick", list(quotes))
+
+    async def touch(self, symbols: list[str], received_ms: int) -> None:
+        self._add("touch", (list(symbols), received_ms))
+
+    async def set_status(self, symbol: str, status: QuoteStatus, at_ms: int) -> None:
+        self._add("status", (symbol, status, at_ms))
+
+    def _add(self, kind: str, payload: Any) -> None:
+        self._pending.append((self._clock(), kind, payload))
+        self._wake.set()
+
+    async def run(self) -> None:
+        while True:
+            await self._wake.wait()
+            await self.flush()
+
+    async def flush(self) -> None:
+        items, self._pending = self._pending, []
+        self._wake.clear()
+        if not items:
+            return
+        pipe = self._r.pipeline(transaction=False)
+        oldest = self._clock() - self._max_age
+        sent: set[str] = set()
+        lost = set(self._lost)
+        for added, kind, payload in items:
+            if kind == "tick":
+                for q in payload:
+                    if added < oldest:
+                        lost.add(q.symbol)
+                        sent.discard(q.symbol)
+                        self.dropped += 1
+                        continue
+                    lost.discard(q.symbol)
+                    sent.add(q.symbol)
+                    pipe.hset(quote_key(q.symbol), mapping=q.to_redis_hash())
+                    pipe.publish(TICKS_CHANNEL, q.to_wire())
+            elif kind == "touch":
+                symbols = [s for s in payload[0] if s not in lost]
+                if added < oldest or not symbols:
+                    continue
+                for symbol in symbols:
+                    pipe.hset(quote_key(symbol), mapping={"rts": str(payload[1]), "status": QuoteStatus.OK.value})
+                pipe.publish(KEEPALIVE_CHANNEL, orjson.dumps({"s": symbols, "r": payload[1]}))
+            else:  # a status change is always delivered; an OK for a lost price is not
+                symbol, status, at_ms = payload
+                if status == QuoteStatus.OK and symbol in lost:
+                    continue
+                pipe.hset(quote_key(symbol), "status", status.value)
+                pipe.publish(STATUS_CHANNEL, orjson.dumps({"s": symbol, "status": status.value, "at": at_ms}))
+        if not len(pipe):
+            self._lost = lost
+            return
+        try:
+            await asyncio.wait_for(pipe.execute(), self._timeout)
+            self._lost = lost
+        except Exception:
+            self._lost = lost | sent
+            now = time.monotonic()
+            if now - self._last_error_log > 5:
+                self._last_error_log = now
+                log.exception("redis publish failed")
+
+
 # ======================================================================
 # Postgres: batched tick persistence
 # ======================================================================
@@ -164,6 +251,7 @@ class DbHealthStore:
     def __init__(self, sessionmaker: async_sessionmaker) -> None:
         self._sm = sessionmaker
         self._q: asyncio.Queue[Callable[[AsyncSession], Awaitable[None]]] = asyncio.Queue(maxsize=10_000)
+        self._activity: dict[int, dict[str, Any]] = {}  # not yet written: only the newest matters
 
     async def authenticate(self, name: str, key: str, peer_ip: str | None) -> AuthenticatedSource | None:
         async with self._sm() as s:
@@ -201,10 +289,18 @@ class DbHealthStore:
             values["last_heartbeat_at"] = _dt(last_hb_ms)
         if not values:
             return
+        waiting = self._activity.get(source_id)
+        if waiting is not None:
+            waiting.update(values)  # the queued write picks these up
+            return
+        self._activity[source_id] = values
 
         async def op(s: AsyncSession) -> None:
-            await s.execute(update(BridgeSource).where(BridgeSource.id == source_id).values(**values))
-        self._submit(op)
+            latest = dict(self._activity.get(source_id, values))
+            self._activity.pop(source_id, None)
+            await s.execute(update(BridgeSource).where(BridgeSource.id == source_id).values(**latest))
+        if not self._submit(op):
+            del self._activity[source_id]
 
     def event(self, source_id: int, event_type: BridgeEventType, instrument_id: int | None = None,
               details: dict[str, Any] | None = None) -> None:
@@ -213,15 +309,35 @@ class DbHealthStore:
                 source_id=source_id, event_type=event_type, instrument_id=instrument_id, details=details))
         self._submit(op)
 
-    def _submit(self, op: Callable[[AsyncSession], Awaitable[None]]) -> None:
+    def _submit(self, op: Callable[[AsyncSession], Awaitable[None]]) -> bool:
         try:
             self._q.put_nowait(op)
+            return True
         except asyncio.QueueFull:
             log.error("bridge health queue full; dropping write")
+            return False
 
     async def run(self) -> None:
         while True:
-            op = await self._q.get()
+            ops = [await self._q.get()]
+            while len(ops) < 200 and not self._q.empty():
+                ops.append(self._q.get_nowait())
+            await self._write(ops)
+
+    async def _write(self, ops: list[Callable[[AsyncSession], Awaitable[None]]]) -> None:
+        """One transaction for everything waiting; if it fails, one each so a bad write loses only itself."""
+        if len(ops) > 1:
+            kept = {k: dict(v) for k, v in self._activity.items()}
+            try:
+                async with self._sm() as s, s.begin():
+                    for op in ops:
+                        await op(s)
+                return
+            except Exception:
+                log.exception("bridge health batch failed; writing one at a time")
+                for key, values in kept.items():
+                    self._activity.setdefault(key, values)
+        for op in ops:
             try:
                 async with self._sm() as s, s.begin():
                     await op(s)

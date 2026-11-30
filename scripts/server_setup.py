@@ -21,6 +21,11 @@ RUNNER = ROOT / "scripts" / "run_local_services.py"
 TASK = "KT5 server"
 LOCK_PORT = 7398
 
+# ending the task can leave the gateway it started running, still holding its port
+CLOSE = (r"Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' -and "
+         r"$_.CommandLine -match 'app\.gateway|run_local_services\.py.+server' } | "
+         r"ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
+
 # values arrive as environment variables, so no path needs quoting inside the script
 REGISTER = r"""
 $ErrorActionPreference = 'Stop'
@@ -81,6 +86,7 @@ def install() -> int:
     if terminal is None:
         print("FAILED: that is not terminal64.exe. Run this again.")
         return 2
+    powershell("Stop-ScheduledTask -TaskName $env:T_NAME -ErrorAction SilentlyContinue; " + CLOSE)
     if powershell(REGISTER, T_EXE=str(VENV / "pythonw.exe"), T_ARGS=f'"{RUNNER}" server --mt5 "{terminal}"',
                   T_DIR=str(ROOT)):
         print("FAILED: Windows did not accept the task. Right-click this file, 'Run as administrator'.")
@@ -109,7 +115,7 @@ def status() -> int:
 
 def stop() -> int:
     code = powershell("Disable-ScheduledTask -TaskName $env:T_NAME | Out-Null; "
-                      "Stop-ScheduledTask -TaskName $env:T_NAME")
+                      "Stop-ScheduledTask -TaskName $env:T_NAME; " + CLOSE)
     print("Stopped. Run 'Set up server' to start again." if code == 0 else "FAILED: it may not be set up.")
     return code
 

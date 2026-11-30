@@ -18,7 +18,7 @@ from app.gateway.bars import BarAggregator
 from app.gateway.contracts import ContractSizeSync
 from app.gateway.registry import InstrumentInfo, InstrumentRegistry, load_instruments, refresh_loop
 from app.gateway.service import GatewayConfig, GatewayService, wall_clock_ms
-from app.gateway.sinks import DbHealthStore, DbTickStore, RedisQuoteSink
+from app.gateway.sinks import DbHealthStore, DbTickStore, QueuedQuoteSink
 from app.gateway.spike import SpikeFilter
 from app.gateway.stale import StaleMonitor
 from app.gateway.validator import ValidationConfig
@@ -66,7 +66,7 @@ async def main() -> None:
     registry = InstrumentRegistry(await load_instruments(SessionLocal))
     log.info("loaded %d instruments", len(registry.all()))
 
-    sink = RedisQuoteSink(redis)
+    sink = QueuedQuoteSink(redis)
     health = DbHealthStore(SessionLocal)
     tick_store = (DbTickStore(SessionLocal, batch=st.tick_flush_batch, interval_ms=st.tick_flush_interval_ms,
                               queue_max=st.tick_queue_max) if st.persist_ticks else _NullTickStore())
@@ -93,6 +93,7 @@ async def main() -> None:
         ssl_ctx.load_cert_chain(st.gateway_tls_cert, st.gateway_tls_key)
 
     tasks = [
+        asyncio.create_task(sink.run(), name="quotes"),
         asyncio.create_task(heartbeat_loop(redis), name="heartbeat"),
         asyncio.create_task(bars.run(), name="bars"),
         asyncio.create_task(contracts.run(), name="contracts"),
@@ -111,6 +112,7 @@ async def main() -> None:
             t.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.gather(*tasks, return_exceptions=True)
+        await sink.flush()  # the final STALE marks
         await health.drain()
         await redis.aclose()
         await engine.dispose()
