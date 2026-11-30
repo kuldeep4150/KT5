@@ -59,7 +59,8 @@ class Instrument(TimestampMixin, Base):
     swap_mode: Mapped[SwapMode] = mapped_column(enum_col(SwapMode), nullable=False, default=SwapMode.POINTS)
     swap_long: Mapped[Decimal] = mapped_column(POINTS, nullable=False, default=Decimal("0"))
     swap_short: Mapped[Decimal] = mapped_column(POINTS, nullable=False, default=Decimal("0"))
-    triple_swap_day: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=3)  # ISO dow, 3=Wed
+    # ISO weekday charged three times (3 = Wed); 0 = none: every night of the week is charged once
+    triple_swap_day: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=3)
 
     trade_mode: Mapped[SymbolTradeMode] = mapped_column(
         enum_col(SymbolTradeMode), nullable=False, default=SymbolTradeMode.FULL
@@ -90,7 +91,7 @@ class Instrument(TimestampMixin, Base):
             "AND freeze_level_points >= 0 AND max_deviation_points >= 0",
             name="points_nonneg",
         ),
-        CheckConstraint("triple_swap_day BETWEEN 1 AND 7", name="triple_swap_day"),
+        CheckConstraint("triple_swap_day BETWEEN 0 AND 7", name="triple_swap_day"),
         CheckConstraint("stale_after_ms > 0", name="stale_pos"),
         CheckConstraint("max_tick_jump_pct > 0", name="spike_jump_pos"),
         CheckConstraint("spike_confirm_ticks BETWEEN 1 AND 20", name="spike_confirm_range"),

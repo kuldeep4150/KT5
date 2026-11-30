@@ -50,7 +50,7 @@ class InstrumentPatch(_In):
     swap_mode: SwapMode | None = None
     swap_long: Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
     swap_short: Decimal | None = Field(default=None, max_digits=10, decimal_places=2)
-    triple_swap_day: int | None = Field(default=None, ge=1, le=7)
+    triple_swap_day: int | None = Field(default=None, ge=0, le=7)
     trade_mode: SymbolTradeMode | None = None
     stale_after_ms: int | None = Field(default=None, ge=500, le=600_000)
     max_tick_jump_pct: Decimal | None = Field(default=None, gt=0, le=100, max_digits=7, decimal_places=4)

@@ -3,7 +3,9 @@ import { useState } from "react";
 import { D, money, signClass } from "../lib/num";
 import { useTrading } from "../store/trading";
 import { Modal, Stats } from "./ui";
+import { AddFunds, MyDeposits } from "./Deposits";
 import { HistoryTab, OrdersTab, TradeTab } from "./Toolbox";
+import { MyWithdrawals, Withdraw } from "./Withdrawals";
 
 function Page({ title, tabs, children }: { title: string; tabs?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -107,8 +109,26 @@ export function PortfolioPage() {
 
 export function FundsPage() {
   const state = useTrading((s) => s.state);
+  const login = useTrading((s) => s.login);
+  const [tab, setTab] = useState<"history" | "deposits" | "withdrawals">("history");
+  const [adding, setAdding] = useState(false);
+  const [taking, setTaking] = useState(false);
+  const [sent, setSent] = useState(0);
   return (
-    <Page title="Funds" tabs={<span className="ml-auto text-muted">{state?.currency}</span>}>
+    <Page title="Funds" tabs={
+      <>
+        <div role="tablist" className="flex">
+          {([["history", "Transactions"], ["deposits", "My deposits"], ["withdrawals", "My withdrawals"]] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? "tab-on" : ""}`} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </div>
+        <span className="ml-auto flex items-center gap-3 py-1.5">
+          <span className="text-muted">{state?.currency}</span>
+          <button className="btn-primary" disabled={login === null} onClick={() => setAdding(true)}>Add funds (USDT)</button>
+          <button className="btn" disabled={login === null} onClick={() => setTaking(true)}>Withdraw (USDT)</button>
+        </span>
+      </>
+    }>
       <div className="flex h-full flex-col">
         <Stats label="Funds summary" items={[
           ["Balance", money(state?.balance)],
@@ -119,9 +139,14 @@ export function FundsPage() {
           ["Margin level", state?.margin_level ? `${state.margin_level}%` : "—", state?.margin_call ? "text-warn" : ""],
           ["Unrealised P/L", money(state?.floating), signClass(state?.floating)],
         ]} />
-        <p className="border-y border-line px-3 py-1.5 text-muted">To add or withdraw funds, contact your administrator.</p>
-        <div className="min-h-0 flex-1"><HistoryTab views={["balance"]} /></div>
+        <div className="min-h-0 flex-1">
+          {tab === "history" && <HistoryTab views={["balance"]} />}
+          {tab === "deposits" && <MyDeposits version={sent} />}
+          {tab === "withdrawals" && <MyWithdrawals version={sent} />}
+        </div>
       </div>
+      {taking && <Withdraw onClose={() => setTaking(false)} onSent={() => { setTab("withdrawals"); setSent((n) => n + 1); }} />}
+      {adding && <AddFunds onClose={() => setAdding(false)} onSent={() => { setTab("deposits"); setSent((n) => n + 1); }} />}
     </Page>
   );
 }

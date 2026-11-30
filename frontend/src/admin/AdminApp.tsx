@@ -3,12 +3,14 @@ import { api } from "../api/client";
 import { useSession } from "../store/me";
 import { useUi } from "../store/ui";
 import Clients from "./Clients";
+import Deposits from "./Deposits";
 import { canWrite } from "./forms";
 import Overview from "./Overview";
 import { Groups, Symbols } from "./Settings";
 import { Audit, Bridge } from "./System";
+import Withdrawals from "./Withdrawals";
 
-const TABS = ["Overview", "Clients", "Symbols", "Groups & limits", "Price feed", "Audit"] as const;
+const TABS = ["Overview", "Clients", "Deposits", "Withdrawals", "Symbols", "Groups & limits", "Price feed", "Audit"] as const;
 
 export default function AdminApp() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
@@ -31,6 +33,8 @@ export default function AdminApp() {
       <main className="min-h-0 flex-1 overflow-auto p-3">
         {tab === "Overview" && <Overview />}
         {tab === "Clients" && <Clients writer={writer} role={me.role} />}
+        {tab === "Deposits" && <Deposits writer={writer} role={me.role} />}
+        {tab === "Withdrawals" && <Withdrawals writer={writer} />}
         {tab === "Symbols" && <Symbols writer={writer} />}
         {tab === "Groups & limits" && <Groups writer={writer} />}
         {tab === "Price feed" && <Bridge />}

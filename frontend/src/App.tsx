@@ -14,10 +14,12 @@ import Profile from "./components/Profile";
 import Reports from "./components/Reports";
 import { FundsPage, OrdersPage, PortfolioPage } from "./components/Pages";
 import SecurityDialog from "./components/SecurityDialog";
+import Splitter from "./components/Splitter";
 import Ticker from "./components/Ticker";
 import Toolbox from "./components/Toolbox";
 import TopBar from "./components/TopBar";
 import { journal } from "./store/journal";
+import { useLayout } from "./store/layout";
 import { useSession, type Me } from "./store/me";
 import { resetSession } from "./store/session";
 import { useMarket } from "./store/market";
@@ -63,6 +65,7 @@ function SignedIn() {
 function Terminal() {
   const login = useTrading((s) => s.login);
   const page = useUi((s) => s.page);
+  const { watch, tools } = useLayout();
   useNoticePolling();
   const socket = useRef<QuoteSocket | null>(null);
 
@@ -133,16 +136,19 @@ function Terminal() {
       <Ticker />
       {/* phones: panels keep a usable height and the page scrolls; wider screens: fixed grid */}
       <div className="flex shrink-0 flex-col md:min-h-0 md:flex-1 md:shrink md:flex-row">
-        {/* on phones the one-click strip needs ~150px, so give the symbol list room above it */}
         {/* on phones the other screens get the whole width; the list lives on the Trade screen */}
-        <aside className={`h-96 shrink-0 border-b border-line md:block md:h-auto md:w-80 md:border-b-0 md:border-r ${page === "trade" ? "" : "hidden"}`}>
+        <aside style={{ "--watch": `${watch}px` } as React.CSSProperties}
+          className={`h-96 shrink-0 border-b border-line md:block md:h-auto md:w-[var(--watch)] md:max-w-[50vw] md:border-b-0 ${page === "trade" ? "" : "hidden"}`}>
           <MarketWatch />
         </aside>
+        <Splitter panel="watch" label="Width of the symbol list" />
         <main className="flex min-w-0 shrink-0 flex-col md:min-h-0 md:flex-1 md:shrink">
           {page === "trade" && (
             <>
               <div className="h-96 shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink"><Chart /></div>
-              <div className="h-64 shrink-0 border-t border-line"><Toolbox /></div>
+              <Splitter panel="tools" label="Height of the trade panel" />
+              <div style={{ "--tools": `${tools}px` } as React.CSSProperties}
+                className="h-64 shrink-0 border-t border-line md:h-[var(--tools)] md:max-h-[60vh] md:border-t-0"><Toolbox /></div>
             </>
           )}
           {page !== "trade" && (

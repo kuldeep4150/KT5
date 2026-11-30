@@ -14,6 +14,8 @@ import { rightRoom, useChartView } from "../store/chartView";
 import { useMarket } from "../store/market";
 import { cssColor, useTheme } from "../store/theme";
 import { useTrading } from "../store/trading";
+import BarInfo, { useBarInfo } from "./BarInfo";
+import OneClick from "./OneClick";
 
 const TIMEFRAMES: Timeframe[] = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN"];
 type Style = "candles" | "bars" | "line";
@@ -116,6 +118,16 @@ export default function Chart() {
     let ready = false;
     let alive = true;
 
+    // the values line follows the mouse; away from the chart it shows the newest candle
+    let pointed: number | null = null;
+    const values = () => useBarInfo.getState().show(
+      (pointed === null ? undefined : bars.find((b) => b.t === pointed)) ?? bars[bars.length - 1] ?? null);
+    useBarInfo.getState().show(null); // nothing from the previous symbol while loading
+    c.subscribeCrosshairMove((p) => {
+      pointed = typeof p.time === "number" ? p.time : null;
+      values();
+    });
+
     const indicators = () => {
       const closes = bars.map((b) => Number(b.c));
       maSeries?.setData(points(bars, sma(closes, 20)));
@@ -138,6 +150,7 @@ export default function Chart() {
           bars = r.bars;
           series.setData(bars.map((b) => mainPoint(b, style)) as never);
           indicators();
+          values();
           applyView(c);
           if (!useChartView.getState().autoScroll) c.timeScale().scrollToRealTime(); // a new chart starts at the present
           ready = true;
@@ -157,6 +170,7 @@ export default function Chart() {
       else bars.push(next);
       series.update(mainPoint(next, style) as never);
       indicators();
+      values();
       follow(c);
       setStatus("");
     });
@@ -211,9 +225,14 @@ export default function Chart() {
         </span>
         <span className="ml-auto text-muted">{status || "Bid · UTC"}</span>
       </div>
-      <div ref={box} className="min-h-0 flex-1" data-testid="chart" />
+      {/* the buttons sit beside the chart element, so a click on them never reaches the chart */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={box} className="min-h-0 flex-1" data-testid="chart" />
+        <OneClick />
+      </div>
       {show.rsi && <div className="relative h-20 shrink-0 border-t border-line"><span className="absolute left-1 top-0 z-10 text-muted">RSI 14</span><div ref={rsiBox} className="h-full" /></div>}
       {show.macd && <div className="relative h-20 shrink-0 border-t border-line"><span className="absolute left-1 top-0 z-10 text-muted">MACD 12 26 9</span><div ref={macdBox} className="h-full" /></div>}
+      <BarInfo />
     </div>
   );
 }

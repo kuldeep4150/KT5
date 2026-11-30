@@ -8,6 +8,7 @@ import { diff, MONEY_UNKNOWN, outcomeUnknown, toValues, type Field } from "./for
 interface Row { login: number; email: string; name: string; group: string; currency: string; balance: string; credit: string; status: string; trade_allowed: boolean; margin_call: boolean }
 interface Detail {
   login: number; currency: string; group: string; leverage: number; max_leverage: number; status: string; trade_allowed: boolean; own_account: boolean;
+  commission_per_lot: string | null; group_commission_per_lot: string;
   owner: { id: string; email: string; name: string; status: string; kyc: string };
   state: { balance: string; credit: string; equity: string; margin: string; free_margin: string; margin_level: string | null; floating: string; complete: boolean };
   positions: { ticket: number; symbol: string; side: string; volume: string; price_open: string; profit: string | null }[];
@@ -109,6 +110,7 @@ function Account({ login, writer, onChanged }: { login: number; writer: boolean;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState({ ok: "", err: "" });
   const [leverage, setLeverage] = useState("");
+  const [fee, setFee] = useState("");
 
   const run = async () => {
     if (!ask) return;
@@ -187,6 +189,20 @@ function Account({ login, writer, onChanged }: { login: number; writer: boolean;
             title: "Change leverage", lines: [`Account ${login}: 1:${a.leverage} → 1:${leverage}`], warning: "Open positions' margin is re-priced within a minute.",
             run: async () => { await api.patch(`/api/v1/admin/accounts/${login}`, { leverage: Number(leverage) }); setLeverage(""); return "Leverage saved"; },
           })}>Set leverage (max {a.max_leverage})</button>
+          <span className="ml-3 text-muted">Commission per lot: <b className="text-ink">{a.commission_per_lot ?? `${a.group_commission_per_lot} (group)`}</b></span>
+          <input className="field w-28" aria-label="Commission per lot" placeholder={a.currency} inputMode="decimal" value={fee}
+            onChange={(e) => setFee(e.target.value.trim())} />
+          <button className="btn" disabled={!can || !/^\d{1,5}(\.\d{1,2})?$/.test(fee) || Number(fee) > 10000} onClick={() => setAsk({
+            title: "Change commission", lines: [`Account ${login}: ${fee} ${a.currency} per lot, charged when a trade opens`],
+            warning: "A symbol with its own commission setting (for example crypto at 0) keeps that setting.",
+            run: async () => { await api.patch(`/api/v1/admin/accounts/${login}`, { commission_per_lot: fee }); setFee(""); return "Commission saved"; },
+          })}>Set commission</button>
+          {a.commission_per_lot !== null && (
+            <button className="btn" disabled={!can} onClick={() => setAsk({
+              title: "Use the group's commission", lines: [`Account ${login}: back to ${a.group_commission_per_lot} ${a.currency} per lot`],
+              run: async () => { await api.patch(`/api/v1/admin/accounts/${login}`, { commission_per_lot: null }); return "Commission saved"; },
+            })}>Use group's</button>
+          )}
         </div>
       )}
 

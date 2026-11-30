@@ -238,6 +238,23 @@ class AlertStatus(StrEnum):
     TRIGGERED = "TRIGGERED"
 
 
+class CryptoNetwork(StrEnum):
+    TRC20 = "TRC20"  # USDT on TRON
+    BEP20 = "BEP20"  # USDT on BNB Smart Chain
+
+
+class DepositStatus(StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class WithdrawalStatus(StrEnum):
+    PENDING = "PENDING"  # the money has left the account and waits to be paid
+    PAID = "PAID"
+    REJECTED = "REJECTED"  # the money went back
+
+
 class ActorType(StrEnum):
     USER = "USER"
     ADMIN = "ADMIN"

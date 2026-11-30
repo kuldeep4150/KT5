@@ -1,13 +1,14 @@
-/* The chart's two scrolling switches, remembered in this browser. */
+/* The chart's switches, remembered in this browser. */
 import { create } from "zustand";
 
 export interface ChartView {
   autoScroll: boolean; // keep the newest candle in view
   shift: boolean; // leave empty room to the right of the newest candle
+  panel: boolean; // show the SELL / BUY buttons on the chart
 }
 
 const KEY = "kt5.chartview";
-const DEFAULTS: ChartView = { autoScroll: true, shift: false };
+const DEFAULTS: ChartView = { autoScroll: true, shift: false, panel: true };
 
 /** Empty bars to the right of the newest candle: with the shift on, about a fifth of the chart. */
 export const rightRoom = (shift: boolean, width: number, barSpacing: number) =>
@@ -19,6 +20,7 @@ function stored(): ChartView {
     return {
       autoScroll: typeof v?.autoScroll === "boolean" ? v.autoScroll : DEFAULTS.autoScroll,
       shift: typeof v?.shift === "boolean" ? v.shift : DEFAULTS.shift,
+      panel: typeof v?.panel === "boolean" ? v.panel : DEFAULTS.panel,
     };
   } catch {
     return DEFAULTS;
@@ -28,7 +30,8 @@ function stored(): ChartView {
 export const useChartView = create<ChartView & { toggle(key: keyof ChartView): void }>((set, get) => ({
   ...stored(),
   toggle(key) {
-    const next = { autoScroll: get().autoScroll, shift: get().shift, [key]: !get()[key] };
+    const { autoScroll, shift, panel } = get();
+    const next = { autoScroll, shift, panel, [key]: !get()[key] };
     try {
       localStorage.setItem(KEY, JSON.stringify(next));
     } catch {

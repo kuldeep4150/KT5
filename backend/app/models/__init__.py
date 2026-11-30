@@ -3,12 +3,14 @@
 from app.db.base import Base
 from app.models.account import AccountGroup, LeverageTier, TradingAccount
 from app.models.alert import PriceAlert
+from app.models.deposit import DepositRequest, DepositWallet
 from app.models.instrument import GroupSymbol, Instrument, InstrumentSession
 from app.models.ledger import JournalEntry, JournalLine, LedgerAccount
 from app.models.market import Bar, BridgeEvent, BridgeSource, Tick
 from app.models.risk import AuditLog, ExposureLimit, RiskEvent
 from app.models.trading import Deal, Order, Position, PositionEvent, SwapCharge
 from app.models.user import RefreshToken, User
+from app.models.withdrawal import WithdrawalRequest
 
 __all__ = [
     "AccountGroup",
@@ -18,6 +20,8 @@ __all__ = [
     "BridgeEvent",
     "BridgeSource",
     "Deal",
+    "DepositRequest",
+    "DepositWallet",
     "ExposureLimit",
     "GroupSymbol",
     "Instrument",
@@ -36,4 +40,5 @@ __all__ = [
     "Tick",
     "TradingAccount",
     "User",
+    "WithdrawalRequest",
 ]

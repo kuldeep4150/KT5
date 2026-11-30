@@ -13,15 +13,27 @@ from app.api.accounts import _owned
 from app.api.deps import current_user, sessionmaker_of, transaction
 from app.core.errors import ApiError
 from app.finance.money import q_price
-from app.models import Deal, Instrument, Order, PriceAlert, RiskEvent, TradingAccount, User
+from app.models import (
+    Deal,
+    DepositRequest,
+    Instrument,
+    Order,
+    PriceAlert,
+    RiskEvent,
+    TradingAccount,
+    User,
+    WithdrawalRequest,
+)
 from app.models.enums import (
     AlertDirection,
     AlertStatus,
     DealEntry,
+    DepositStatus,
     OrderState,
     OrderType,
     RiskEventType,
     TradeReason,
+    WithdrawalStatus,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["alerts"])
@@ -53,7 +65,7 @@ class AlertOut(BaseModel):
 
 class NoticeOut(BaseModel):
     id: str  # stable, so the client can tell old from new
-    kind: str  # ALERT | FILL | CLOSE | ORDER | RISK
+    kind: str  # ALERT | FILL | CLOSE | ORDER | RISK | FUNDS
     at: datetime
     title: str
     text: str
@@ -129,8 +141,8 @@ async def delete_alert(alert_id: int, request: Request, user: User = Depends(cur
 @router.get("/notifications", response_model=list[NoticeOut])
 async def notifications(request: Request, user: User = Depends(current_user)) -> list[NoticeOut]:
     """What happened without the user pressing a button, newest first: reached alerts, filled,
-    expired and rejected pending orders, closes by SL, TP, stop-out or an administrator, and
-    margin calls. Worked out from the records themselves; nothing extra is stored."""
+    expired and rejected pending orders, closes by SL, TP, stop-out or an administrator,
+    margin calls and decided deposits. Worked out from the records themselves; nothing extra is stored."""
     since = datetime.now(UTC) - timedelta(days=FEED_DAYS)
     out: list[NoticeOut] = []
 
@@ -198,4 +210,27 @@ async def notifications(request: Request, user: User = Depends(current_user)) ->
             out.append(NoticeOut(id=f"risk:{r.id}", kind="RISK", at=r.created_at, login=r.account_login,
                                  title=f"Margin call on account {r.account_login}",
                                  text=f"Add funds or reduce open positions.{level}"))
+
+        rows = await s.scalars(
+            select(DepositRequest).where(DepositRequest.user_id == user.id, DepositRequest.decided_at >= since)
+            .order_by(DepositRequest.decided_at.desc()).limit(FEED))
+        for d in rows:
+            ok = d.status == DepositStatus.APPROVED
+            out.append(NoticeOut(
+                id=f"usdt:{d.id}", kind="FUNDS", at=d.decided_at, login=d.account_login,
+                title=f"Deposit of {d.amount_credited if ok else d.amount_claimed} USDT "
+                      f"{'added' if ok else 'rejected'}",
+                text=f"{d.network.value} deposit to account {d.account_login}." + ("" if ok else f" {d.comment}")))
+
+        rows = await s.scalars(
+            select(WithdrawalRequest).where(WithdrawalRequest.user_id == user.id,
+                                            WithdrawalRequest.decided_at >= since)
+            .order_by(WithdrawalRequest.decided_at.desc()).limit(FEED))
+        for w in rows:
+            ok = w.status == WithdrawalStatus.PAID
+            out.append(NoticeOut(
+                id=f"usdtw:{w.id}", kind="FUNDS", at=w.decided_at, login=w.account_login,
+                title=f"Withdrawal of {w.amount} USDT {'paid' if ok else 'rejected'}",
+                text=f"{w.network.value}, account {w.account_login}."
+                     + ("" if ok else f" The amount is back in your account. {w.comment}")))
     return sorted(out, key=lambda n: n.at, reverse=True)[:FEED]

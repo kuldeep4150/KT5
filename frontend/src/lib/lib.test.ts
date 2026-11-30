@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Order, Position } from "../api/types";
-import { applyTick, bucketStart } from "./bars";
+import { applyTick, barTime, bucketStart } from "./bars";
 import { ema, macd, rsi, sma } from "./indicators";
 import { buildLines, dragResult } from "./lines";
 import { money, pips, signClass, splitPrice, stepVolume } from "./num";
+
+describe("candle time", () => {
+  it("is written in UTC as in MT5", () => {
+    expect(barTime(Date.UTC(2026, 10, 30, 16, 15) / 1000)).toBe("2026.11.30 16:15");
+  });
+});
 
 describe("numbers", () => {
   it("formats money without float rounding", () => {

@@ -63,6 +63,22 @@ export interface PriceAlert {
   status: "ACTIVE" | "TRIGGERED"; created_at: string; triggered_at: string | null; triggered_price: string | null;
 }
 export interface Notice {
-  id: string; kind: "ALERT" | "FILL" | "CLOSE" | "ORDER" | "RISK"; at: string; title: string; text: string;
+  id: string; kind: "ALERT" | "FILL" | "CLOSE" | "ORDER" | "RISK" | "FUNDS"; at: string; title: string; text: string;
   symbol: string | null; login: number | null;
 }
+export interface WalletInfo { network: "TRC20" | "BEP20"; address: string; qr: string | null; min_amount: string }
+export interface AdminWallet extends WalletInfo { active: boolean; updated_at: string }
+export interface MyDeposit {
+  id: number; login: number; network: "TRC20" | "BEP20"; address: string; tx_hash: string; amount: string;
+  status: "PENDING" | "APPROVED" | "REJECTED"; credited: string | null; comment: string | null;
+  created_at: string; decided_at: string | null;
+}
+export interface AdminDeposit extends MyDeposit {
+  email: string; name: string; currency: string; address_is_current: boolean; own: boolean;
+}
+export interface MyWithdrawal {
+  id: number; login: number; network: "TRC20" | "BEP20"; address: string; amount: string;
+  status: "PENDING" | "PAID" | "REJECTED"; tx_hash: string | null; comment: string | null;
+  created_at: string; decided_at: string | null;
+}
+export interface AdminWithdrawal extends MyWithdrawal { email: string; name: string; currency: string; own: boolean }

@@ -22,3 +22,6 @@ export function applyTick(last: Bar | undefined, bid: string, tMs: number, tf: T
   if (t < last.t) return null;
   return { t, o: last.o, c: bid, v: last.v + 1, h: D(bid).gt(last.h) ? bid : last.h, l: D(bid).lt(last.l) ? bid : last.l };
 }
+
+/** A candle's opening time as MT5 writes it, in UTC: "2026.11.30 16:15". */
+export const barTime = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ").replace(/-/g, ".");

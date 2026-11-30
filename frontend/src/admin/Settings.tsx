@@ -16,13 +16,13 @@ const SYMBOL_FIELDS: Field[] = [
   dec("volume_min", "Min lots"), dec("volume_max", "Max lots"), dec("volume_step", "Lot step"), dec("margin_rate", "Margin rate"),
   int("stops_level_points", "Stops level (points)"), int("freeze_level_points", "Freeze level (points)"),
   int("max_deviation_points", "Default max deviation"), select("swap_mode", "Swap mode", ["POINTS", "MONEY_PER_LOT", "DISABLED"]),
-  dec("swap_long", "Swap long"), dec("swap_short", "Swap short"), int("triple_swap_day", "Triple swap day (1=Mon)"),
+  dec("swap_long", "Swap long"), dec("swap_short", "Swap short"), int("triple_swap_day", "Triple swap day (1=Mon, 0 = every night once)"),
   int("stale_after_ms", "Stale after (ms)"), dec("max_tick_jump_pct", "Spike threshold (%)"), int("spike_confirm_ticks", "Spike confirmations"),
   { key: "source_symbol", label: "Feed symbol name", type: "text" }, { key: "description", label: "Description", type: "text" },
 ];
 const GROUP_FIELDS: Field[] = [
   int("default_leverage", "Default leverage"), int("max_leverage", "Max leverage"), dec("margin_call_level", "Margin call level (%)"),
-  dec("stop_out_level", "Stop-out level (%)"), dec("commission_per_lot", "Commission per lot / side"),
+  dec("stop_out_level", "Stop-out level (%)"), dec("commission_per_lot", "Commission per lot (when a trade opens)"),
   bool("negative_balance_protection", "Negative balance protection"), bool("forfeit_credit_on_stop_out", "Forfeit credit when protection applies"),
 ];
 const OVERRIDE_FIELDS: Field[] = [

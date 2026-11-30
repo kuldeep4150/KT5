@@ -40,7 +40,7 @@ class AccountGroup(TimestampMixin, Base):
     max_leverage: Mapped[int] = mapped_column(Integer, nullable=False, default=500)
     margin_call_level: Mapped[Decimal] = mapped_column(RATIO, nullable=False, default=Decimal("100"))
     stop_out_level: Mapped[Decimal] = mapped_column(RATIO, nullable=False, default=Decimal("50"))
-    # commission per side per 1.0 lot, in account currency
+    # commission per 1.0 lot, charged when a position OPENS, in account currency
     commission_per_lot: Mapped[Decimal] = mapped_column(MONEY, nullable=False, default=Decimal("0"))
     # size of one lot in standard lots (cent accounts: 0.01, so 1 lot of EURUSD is 1,000 units).
     # Positions are booked against it: fixed once set, not editable in the back office.
@@ -124,6 +124,8 @@ class TradingAccount(TimestampMixin, Base):
     account_type: Mapped[AccountType] = mapped_column(enum_col(AccountType), nullable=False)
     currency: Mapped[Currency] = mapped_column(enum_col(Currency), nullable=False)
     leverage: Mapped[int] = mapped_column(Integer, nullable=False)
+    # this client's own commission per lot; empty = the group's (a symbol's own setting wins over both)
+    commission_per_lot: Mapped[Decimal | None] = mapped_column(MONEY)
     status: Mapped[AccountStatus] = mapped_column(
         enum_col(AccountStatus), nullable=False, default=AccountStatus.ACTIVE
     )
@@ -146,6 +148,7 @@ class TradingAccount(TimestampMixin, Base):
     group: Mapped[AccountGroup] = relationship()
 
     __table_args__ = (
+        CheckConstraint("commission_per_lot >= 0", name="account_commission_nonneg"),
         CheckConstraint(_TYPE_CURRENCY_CHECK, name="type_currency"),
         CheckConstraint("leverage BETWEEN 1 AND 3000", name="leverage_range"),
         CheckConstraint("credit >= 0", name="credit_nonneg"),

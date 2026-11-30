@@ -339,7 +339,7 @@ async def test_swap_rollover_accrues_once_and_triples_on_wednesday(env, risk, eu
     out = await env.tx(env.engine.close, login=login, ticket=buy.position_ticket)
     async with env.sm() as s:
         deal = await s.get(Deal, out.deal_ticket)
-    assert deal.swap == D("-30.00") and await env.balance(login) == before + deal.profit - D("3.50") - D("30.00")
+    assert deal.swap == D("-30.00") and await env.balance(login) == before + deal.profit - D("30.00")  # closing costs no commission
 
 
 async def test_positions_opened_after_the_rollover_are_not_charged(env, risk, eurusd_swaps):  # noqa: F811

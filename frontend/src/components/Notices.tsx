@@ -31,7 +31,7 @@ export function useNoticePolling() {
 
 function open(n: Notice) {
   if (n.symbol) useMarket.getState().select(n.symbol);
-  useUi.getState().setPage(n.kind === "ALERT" ? "trade" : n.kind === "RISK" ? "portfolio" : "reports");
+  useUi.getState().setPage(n.kind === "ALERT" ? "trade" : n.kind === "RISK" ? "portfolio" : n.kind === "FUNDS" ? "funds" : "reports");
 }
 
 export function NoticeBell() {

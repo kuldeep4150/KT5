@@ -131,6 +131,8 @@ async def patch_account(login: int, body: AdminAccountPatch, request: Request,
             raise ApiError(404, "ACCOUNT_NOT_FOUND", "no such account")
         if acct.user_id == actor.id:
             raise ApiError(403, "SELF_DEALING", "you cannot change your own account's settings")
+        if any(changes[k] is None for k in changes if k != "commission_per_lot"):
+            raise ApiError(422, "INVALID_VALUE", "only the commission can be cleared")
         group = await s.get(AccountGroup, acct.group_id)
         if "leverage" in changes and group is not None and changes["leverage"] > group.max_leverage:
             raise ApiError(422, "INVALID_LEVERAGE", f"leverage must be between 1 and {group.max_leverage}")

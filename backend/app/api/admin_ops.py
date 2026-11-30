@@ -149,6 +149,8 @@ async def account_detail(login: int, request: Request, actor: User = Depends(req
                                                          JournalEntry.reverses_entry_id.is_not(None)))).all())
     return {
         "login": login, "currency": acct.currency.value, "group": group.name, "leverage": acct.leverage,
+        "commission_per_lot": None if acct.commission_per_lot is None else str(acct.commission_per_lot),
+        "group_commission_per_lot": str(group.commission_per_lot),
         "max_leverage": group.max_leverage, "status": acct.status.value, "trade_allowed": acct.trade_allowed,
         "owner": {"id": str(owner.id), "email": owner.email, "name": owner.full_name, "status": owner.status.value,
                   "kyc": owner.kyc_status.value},
@@ -164,7 +166,8 @@ async def account_detail(login: int, request: Request, actor: User = Depends(req
         "ledger": [{"entry_id": e.id, "at": e.posted_at.isoformat(), "type": e.entry_type.value,
                     "ledger": "CREDIT" if purpose == LedgerPurpose.CLIENT_CREDIT else "BALANCE",
                     "amount": str(amount), "description": e.description, "reversed": e.id in reversed_ids,
-                    "reversible": e.entry_type.value not in ("REVERSAL", "TRADE_PNL") and e.id not in reversed_ids}
+                    "reversible": e.entry_type.value not in ("REVERSAL", "TRADE_PNL") and e.id not in reversed_ids
+                   and e.reference_type != "USDT_WITHDRAWAL"}  # undone on the Withdrawals screen
                    for e, purpose, amount in lines],
     }
 
@@ -212,6 +215,8 @@ async def reverse_entry(login: int, entry_id: int, body: ReasonIn, request: Requ
         owner = await s.scalar(select(JournalEntry.trading_account_login).where(JournalEntry.id == entry_id))
         if owner != login:
             raise ApiError(404, "ENTRY_NOT_FOUND", "no such journal entry on this account")
+        if await s.scalar(select(JournalEntry.reference_type).where(JournalEntry.id == entry_id)) == "USDT_WITHDRAWAL":
+            raise ApiError(409, "NOT_REVERSIBLE", "this is a withdrawal request: reject it on the Withdrawals screen")
         r = await ledger.reverse(s, entry_id=entry_id, created_by=actor.id, reason=body.comment)
         if r.created:
             await _refuse_if_closed(s, login)

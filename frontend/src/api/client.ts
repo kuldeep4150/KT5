@@ -104,6 +104,7 @@ export class ApiClient {
   get<T>(path: string) { return this.request<T>("GET", path); }
   post<T>(path: string, body?: unknown) { return this.request<T>("POST", path, body ?? {}); }
   patch<T>(path: string, body: unknown) { return this.request<T>("PATCH", path, body); }
+  put<T>(path: string, body: unknown) { return this.request<T>("PUT", path, body); }
   del<T>(path: string) { return this.request<T>("DELETE", path); }
 
   private async raw<T>(method: string, path: string, body: unknown, auth: boolean): Promise<T> {

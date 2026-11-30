@@ -77,7 +77,10 @@ def rollover_instant(day: date, hour_utc: int) -> datetime:
 
 def rollover_multiplier(day: date, triple_day: int) -> int:
     """Swap days charged at the rollover that starts on `day` (ISO weekday 1=Mon).
-    No rollover on Sat/Sun; the triple day carries the weekend (3 days)."""
+    With a triple day: no rollover on Sat/Sun, the triple day carries the weekend (3 days).
+    `triple_day` 0: every night of the week counts once."""
+    if triple_day == 0:
+        return 1
     wd = day.isoweekday()
     if wd >= 6:
         return 0

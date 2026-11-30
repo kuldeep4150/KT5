@@ -321,16 +321,16 @@ class RiskService:
     async def rollover(self, day: date) -> int:
         """Accrue one rollover's swap on every position open at that rollover instant.
         Idempotent per (position, day) via swap_charges' primary key."""
-        if day.isoweekday() >= 6:
-            return 0  # no rollover on Sat/Sun: don't even query (or lock every account) for nothing
         instant = rollover_instant(day, self.swap_hour)
+        query = select(Position.ticket, Position.account_login).where(
+            Position.status == PositionStatus.OPEN, Position.opened_at < instant,
+            ~select(SwapCharge.position_ticket).where(SwapCharge.position_ticket == Position.ticket,
+                                                      SwapCharge.rollover_date == day).exists())
+        if day.isoweekday() >= 6:  # only symbols charged every night: don't lock other accounts for nothing
+            query = query.where(Position.instrument_id.in_(
+                select(Instrument.id).where(Instrument.triple_swap_day == 0)))
         async with self.sm() as s:
-            due = (await s.execute(
-                select(Position.ticket, Position.account_login).where(
-                    Position.status == PositionStatus.OPEN, Position.opened_at < instant,
-                    ~select(SwapCharge.position_ticket).where(SwapCharge.position_ticket == Position.ticket,
-                                                              SwapCharge.rollover_date == day).exists())
-                .order_by(Position.account_login, Position.ticket))).all()
+            due = (await s.execute(query.order_by(Position.account_login, Position.ticket))).all()
         charged = 0
         for ticket, login in due:
             try:

@@ -15,7 +15,7 @@ Execution model
   is ever netted.
 * Rejections after the request is accepted are RECORDED (order state REJECTED with
   reject_code) and committed, so the client's order history shows them.
-* Money moves only through the ledger (commission on IN and OUT deals, realized
+* Money moves only through the ledger (commission on IN deals, realized
   profit and swap on OUT deals), in the same transaction.
 """
 
@@ -187,8 +187,11 @@ class _Ctx:
 
     @property
     def commission_per_lot(self) -> Decimal:
+        """Per lot opened: the symbol's own setting, else the account's, else the group's."""
         if self.gsym is not None and self.gsym.commission_per_lot is not None:
             return self.gsym.commission_per_lot
+        if self.acct.commission_per_lot is not None:
+            return self.acct.commission_per_lot
         return self.group.commission_per_lot
 
 
@@ -431,7 +434,7 @@ class TradingEngine:
         before = pos.volume
         remaining = before - volume
         swap_part = q_money(pos.swap * volume / before)
-        fee = commission(ctx.commission_per_lot, volume)
+        fee = ZERO  # commission is charged once, when the position opens
         closing_side = Side.SELL if pos.side == Side.BUY else Side.BUY
         slip = slippage_points(closing_side, requested, price, ctx.inst.digits) if requested is not None else None
 

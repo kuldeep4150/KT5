@@ -176,8 +176,8 @@ async def test_close_books_profit_and_partial_close_keeps_the_rest(env):
     pos = await env.get(Position, r.position_ticket)
     assert (pos.status, pos.margin, pos.realized_profit, pos.price_close) == (PositionStatus.CLOSED, 0, D("88.00"),
                                                                               D("1.08095"))
-    # 10000 - 3.50 open fee + 88 profit - 1.40 - 2.10 close fees
-    assert await env.balance(login) == D("10081.00")
+    # 10000 - 3.50 open fee + 88 profit; closing costs nothing
+    assert await env.balance(login) == D("10084.50")
     async with env.sm() as s:
         drift = (await s.execute(text("SELECT count(*) FROM v_account_balance_drift WHERE login=:l"),
                                  {"l": login})).scalar()
