@@ -58,3 +58,11 @@ export interface OrderBody {
   symbol: string; type: OrderType; volume: string; price?: string; sl?: string; tp?: string;
   deviation?: number; time_in_force?: "GTC" | "DAY"; client_request_id?: string;
 }
+export interface PriceAlert {
+  id: number; symbol: string; direction: "ABOVE" | "BELOW"; price: string; note: string | null;
+  status: "ACTIVE" | "TRIGGERED"; created_at: string; triggered_at: string | null; triggered_price: string | null;
+}
+export interface Notice {
+  id: string; kind: "ALERT" | "FILL" | "CLOSE" | "ORDER" | "RISK"; at: string; title: string; text: string;
+  symbol: string | null; login: number | null;
+}

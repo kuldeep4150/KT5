@@ -211,6 +211,7 @@ class TriggerWorker:
 async def main() -> None:
     from redis.asyncio import Redis
 
+    from app.alerts import AlertWorker
     from app.core.config import get_settings
     from app.db.session import SessionLocal, engine
     from app.finance.fx import LiveRates
@@ -226,10 +227,12 @@ async def main() -> None:
     trading = TradingEngine(PriceService(cache, pricing), LiveRates(cache.get, pairs),
                             LiveRates(cache.get, pairs, allow_stale=True))
     worker = TriggerWorker(SessionLocal, trading, cache, pricing)
+    alerts = AlertWorker(SessionLocal, cache, pricing, trading.clock)
     tasks = [asyncio.create_task(cache.run(redis)),
              asyncio.create_task(cache.expiry_loop(lambda s: pricing().stale_after_ms(s))),
              asyncio.create_task(pricing.refresh_loop(SessionLocal, st.pricing_refresh_s)),
-             asyncio.create_task(worker.run())]
+             asyncio.create_task(worker.run()),
+             asyncio.create_task(alerts.run())]
     try:
         await asyncio.gather(*tasks)
     finally:

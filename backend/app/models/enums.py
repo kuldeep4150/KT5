@@ -228,6 +228,16 @@ class RiskEventType(StrEnum):
     EXPOSURE_LIMIT_BREACH = "EXPOSURE_LIMIT_BREACH"
 
 
+class AlertDirection(StrEnum):
+    ABOVE = "ABOVE"  # fires when the bid reaches the price from below
+    BELOW = "BELOW"
+
+
+class AlertStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    TRIGGERED = "TRIGGERED"
+
+
 class ActorType(StrEnum):
     USER = "USER"
     ADMIN = "ADMIN"

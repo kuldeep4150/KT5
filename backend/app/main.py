@@ -21,6 +21,7 @@ from app.api.admin_config import router as admin_config_router
 from app.api.admin_ops import router as admin_ops_router
 from app.api.admin_risk import router as admin_risk_router
 from app.api.admin_system import router as admin_system_router
+from app.api.alerts import router as alerts_router
 from app.api.auth import router as auth_router
 from app.api.charts import router as charts_router
 from app.api.market import MarketServices, make_authorizer
@@ -146,7 +147,7 @@ def create_app(market: MarketServices | None = None, *, sessionmaker: async_sess
                        allow_headers=["Authorization", "Content-Type"])
     install_error_handlers(app)
     for r in (auth_router, accounts_router, trading_router, admin_router, admin_ops_router, admin_config_router,
-              admin_system_router, admin_risk_router, charts_router, market_router):
+              admin_system_router, admin_risk_router, alerts_router, charts_router, market_router):
         app.include_router(r)
 
     @app.get("/health", tags=["system"])

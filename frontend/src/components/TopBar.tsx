@@ -4,12 +4,13 @@ import { money, signClass } from "../lib/num";
 import { useMarket } from "../store/market";
 import { useSession } from "../store/me";
 import { useTrading } from "../store/trading";
+import { NoticeBell } from "./Notices";
 import { useTheme } from "../store/theme";
 import { useUi, type Page } from "../store/ui";
 
 const PAGES: [Page, string][] = [
   ["dashboard", "Dashboard"], ["trade", "Trade"], ["orders", "Orders"], ["portfolio", "Portfolio"], ["funds", "Funds"],
-  ["reports", "Reports"],
+  ["reports", "Reports"], ["alerts", "Alerts"],
 ];
 
 export default function TopBar() {
@@ -74,6 +75,7 @@ export default function TopBar() {
         <button className="btn-primary whitespace-nowrap" disabled={login === null} onClick={() => useUi.getState().openOrder(selected, "BUY")}>
           New Order (F9)
         </button>
+        <NoticeBell />
         <ThemeButton />
         <button className={`btn ${page === "profile" ? "border-accent" : ""}`} onClick={() => useUi.getState().setPage("profile")}>Profile</button>
         <button className="btn" onClick={() => void api.logout()} data-account={account?.currency}>Sign out</button>

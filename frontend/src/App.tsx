@@ -8,6 +8,7 @@ import Dashboard from "./components/Dashboard";
 import { ModifyOrderDialog, ModifyPositionDialog } from "./components/EditDialogs";
 import Login from "./components/Login";
 import MarketWatch from "./components/MarketWatch";
+import { AlertDialog, AlertsPage, Toasts, useNoticePolling } from "./components/Notices";
 import OrderModal from "./components/OrderModal";
 import Profile from "./components/Profile";
 import Reports from "./components/Reports";
@@ -62,6 +63,7 @@ function SignedIn() {
 function Terminal() {
   const login = useTrading((s) => s.login);
   const page = useUi((s) => s.page);
+  useNoticePolling();
   const socket = useRef<QuoteSocket | null>(null);
 
   useEffect(() => {
@@ -115,6 +117,7 @@ function Terminal() {
         const ui = useUi.getState();
         ui.openOrder(null);
         ui.openSecurity(false);
+        ui.openAlert(null);
         ui.editPosition(null);
         ui.editPending(null);
         ui.setAskOneClick(false);
@@ -149,12 +152,15 @@ function Terminal() {
               {page === "portfolio" && <PortfolioPage />}
               {page === "funds" && <FundsPage />}
               {page === "reports" && <Reports />}
+              {page === "alerts" && <AlertsPage />}
               {page === "profile" && <Profile />}
             </div>
           )}
         </main>
       </div>
       <OrderModal />
+      <AlertDialog />
+      <Toasts />
       <ModifyPositionDialog />
       <ModifyOrderDialog />
     </div>

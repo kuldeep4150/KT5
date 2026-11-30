@@ -107,6 +107,8 @@ function Actions({ symbol: s }: { symbol: string }) {
         aria-label={`Sell ${s}`} onClick={() => open("SELL")}>Sell</button>
       <button className="btn py-0" aria-label={`${s} chart`} onClick={() => { useMarket.getState().select(s); useUi.getState().setPage("trade"); }}>Chart</button>
       <span className="ml-auto flex items-center gap-1">
+        <button className="btn px-1.5 py-0" aria-label={`Price alert for ${s}`} title="Price alert"
+          onClick={() => useUi.getState().openAlert(s)}>🔔</button>
         {choosing && [1, 2, 3].map((i) => (
           <button key={i} className={`btn px-1.5 py-0 ${lists[i - 1].includes(s) ? "border-accent bg-accent text-white" : ""}`}
             aria-label={`${s} in ${LISTS[i]}`} aria-pressed={lists[i - 1].includes(s)} onClick={() => toggle(i, s)}>{i}</button>

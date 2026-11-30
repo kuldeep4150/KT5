@@ -2,6 +2,7 @@
 
 from app.db.base import Base
 from app.models.account import AccountGroup, LeverageTier, TradingAccount
+from app.models.alert import PriceAlert
 from app.models.instrument import GroupSymbol, Instrument, InstrumentSession
 from app.models.ledger import JournalEntry, JournalLine, LedgerAccount
 from app.models.market import Bar, BridgeEvent, BridgeSource, Tick
@@ -28,6 +29,7 @@ __all__ = [
     "Order",
     "Position",
     "PositionEvent",
+    "PriceAlert",
     "RefreshToken",
     "RiskEvent",
     "SwapCharge",

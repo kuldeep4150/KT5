@@ -39,6 +39,7 @@ from bridge_sim import START  # noqa: E402
 from sqlalchemy import delete, insert, select  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
 
+from app.alerts import AlertWorker  # noqa: E402
 from app.api.market import MarketServices  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.engine.worker import TriggerWorker  # noqa: E402
@@ -207,7 +208,8 @@ async def main() -> None:
     tasks = [asyncio.create_task(c) for c in (
         stale.run(), health.run(), bars.run(), contracts.run(), cache.run(redis),
         cache.expiry_loop(lambda sym: pricing().stale_after_ms(sym)), pricing.refresh_loop(sm, 5),
-        trigger.run(), risk_worker.run(app.state.risk))]
+        trigger.run(), risk_worker.run(app.state.risk),
+        AlertWorker(sm, cache, pricing, app.state.engine.clock).run())]
     sim = None
     if key is not None:
         sim = await asyncio.create_subprocess_exec(

@@ -1,4 +1,4 @@
-"""The trigger and risk workers inside the API process (KT5_RUN_WORKERS=true).
+"""The trigger, risk and price-alert workers inside the API process (KT5_RUN_WORKERS=true).
 
 A second copy elsewhere is harmless: every action is re-checked under the account lock."""
 
@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.alerts import AlertWorker
 from app.core.config import Settings
 from app.engine.service import TradingEngine
 from app.engine.worker import TriggerWorker
@@ -34,10 +35,12 @@ async def keep_running(name: str, work: Callable[[], Awaitable[None]], pause_s: 
 def start_workers(st: Settings, sm: async_sessionmaker, engine: TradingEngine, risk: RiskService,
                   cache: QuoteCache, pricing: PricingHolder) -> list[asyncio.Task]:
     trigger = TriggerWorker(sm, engine, cache, pricing, min_interval_ms=100, touch=True)
-    log.info("running the trigger and risk workers in this process")
+    alerts = AlertWorker(sm, cache, pricing, engine.clock)
+    log.info("running the trigger, risk and price-alert workers in this process")
     return [
         asyncio.create_task(keep_running("trigger", trigger.run), name="trigger"),
         asyncio.create_task(keep_running("risk", lambda: risk_worker.run(
             risk, interval_ms=max(st.risk_interval_ms, 1000), margin_recalc_s=st.margin_recalc_interval_s)),
             name="risk"),
+        asyncio.create_task(keep_running("alerts", alerts.run), name="alerts"),
     ]
