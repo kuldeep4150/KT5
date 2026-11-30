@@ -1,4 +1,4 @@
-"""Prepares a Windows server to run MT5 and the KT5 price gateway by itself.
+"""Prepares a Windows server to run MT5 and the KT5 programs by itself.
 
     py scripts/server_setup.py           install, then start (safe to run again)
     py scripts/server_setup.py status    what is running, and the latest log lines
@@ -23,7 +23,7 @@ LOCK_PORT = 7398
 
 # ending the task can leave the gateway it started running, still holding its port
 CLOSE = (r"Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' -and "
-         r"$_.CommandLine -match 'app\.gateway|run_local_services\.py.+server' } | "
+         r"$_.CommandLine -match 'app\.(gateway|engine|risk|maintenance)|run_local_services\.py.+server' } | "
          r"ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
 
 # values arrive as environment variables, so no path needs quoting inside the script
@@ -91,7 +91,7 @@ def install() -> int:
                   T_DIR=str(ROOT)):
         print("FAILED: Windows did not accept the task. Right-click this file, 'Run as administrator'.")
         return 1
-    print("\nSUCCESS: MT5 and the price gateway now start by themselves when this server signs in.")
+    print("\nSUCCESS: MT5 and the KT5 programs now start by themselves when this server signs in.")
     return 0
 
 
@@ -101,9 +101,9 @@ def status() -> int:
     with socket.socket() as probe:
         try:
             probe.bind(("127.0.0.1", LOCK_PORT))
-            print("KT5 price gateway: NOT RUNNING")
+            print("KT5 programs: NOT RUNNING")
         except OSError:
-            print("KT5 price gateway: running")
+            print("KT5 programs: running")
     tasks = subprocess.run(["tasklist", "/FI", "IMAGENAME eq terminal64.exe", "/NH"], capture_output=True, text=True)
     print("MT5:", "running" if "terminal64.exe" in tasks.stdout.lower() else "NOT RUNNING")
     log = ROOT / "infra" / "logs" / "server.log"

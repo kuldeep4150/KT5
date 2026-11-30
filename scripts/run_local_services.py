@@ -5,8 +5,9 @@
     python scripts/run_local_services.py mt5-key   create (or replace) the key the MT5 bridge signs in with
     python scripts/run_local_services.py reset-mfa switch off a user's two-step sign-in (lost phone)
     python scripts/run_local_services.py server [--mt5 <terminal64.exe>]
-                      Windows server beside paid Render: only the price gateway, keeps MT5 open,
-                      writes infra/logs/server.log (see "Set up server.cmd")
+                      Windows server, no window: all four programs, keeps MT5 open, writes
+                      infra/logs/server.log (see "Set up server.cmd"). Beside paid Render,
+                      which runs the other three, add --gateway-only
     python scripts/run_local_services.py check     can this machine reach the database and Key Value?
 
 Settings are kept in infra/gateway.env (ignored by Git). It is created on the first run from
@@ -150,13 +151,13 @@ def mt5_running(terminal: str) -> bool:
     return "listed" not in out.stdout or os.path.normcase(terminal) in lines
 
 
-def forward(stream) -> None:
+def forward(name: str, stream) -> None:
     for line in stream:
-        log.info(line.rstrip())
+        log.info(f"[{name}] {line.rstrip()}")
 
 
-def serve(env: dict[str, str], terminal: str | None, logs: Path) -> int:
-    """Unattended: no window. Keeps the price gateway, and MT5 if its path is given, running."""
+def serve(env: dict[str, str], terminal: str | None, logs: Path, programs: tuple[str, ...] = PROGRAMS) -> int:
+    """Unattended: no window. Keeps the programs, and MT5 if its path is given, running."""
     lock = socket.socket()
     try:
         lock.bind(("127.0.0.1", LOCK_PORT))
@@ -170,19 +171,25 @@ def serve(env: dict[str, str], terminal: str | None, logs: Path) -> int:
     log.setLevel(logging.INFO)
     python = sys.executable.replace("pythonw.exe", "python.exe")
     env = env | {"PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
-    gateway, restart_at, check_at, missed = None, 0.0, 0.0, 1  # 1: open MT5 at once
+    running: dict[str, subprocess.Popen] = {}
+    restart_at = dict.fromkeys(programs, 0.0)
+    check_at, missed = 0.0, 1  # 1: open MT5 at once
     log.info(f"{time.ctime()} KT5 server started")
     try:
         while True:
             now = time.monotonic()
-            if gateway is not None and gateway.poll() is not None:
-                log.info(f"{time.ctime()} price gateway stopped (exit {gateway.returncode}): restarting")
-                gateway, restart_at = None, now + RESTART_DELAY_S
-            if gateway is None and now >= restart_at:
-                gateway = subprocess.Popen([python, "-m", "app.gateway"], cwd=ROOT / "backend", env=env,
-                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                           encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
-                threading.Thread(target=forward, args=(gateway.stdout,), daemon=True).start()
+            for module in programs:
+                process = running.get(module)
+                if process is not None and process.poll() is not None:
+                    log.info(f"{time.ctime()} {module} stopped (exit {process.returncode}): restarting")
+                    del running[module]
+                    restart_at[module] = now + RESTART_DELAY_S
+                elif process is None and now >= restart_at[module]:
+                    process = subprocess.Popen([python, "-m", module], cwd=ROOT / "backend", env=env,
+                                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                               encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+                    running[module] = process
+                    threading.Thread(target=forward, args=(module, process.stdout), daemon=True).start()
             if terminal and now >= check_at:
                 check_at = now + MT5_CHECK_S
                 missed = 0 if mt5_running(terminal) else missed + 1
@@ -195,8 +202,9 @@ def serve(env: dict[str, str], terminal: str | None, logs: Path) -> int:
                     missed = 0
             time.sleep(1)
     finally:
-        if gateway is not None and gateway.poll() is None:
-            gateway.kill()
+        for process in running.values():
+            if process.poll() is None:
+                process.kill()
         lock.close()
 
 
@@ -308,7 +316,8 @@ def main(argv: list[str]) -> int:
         return check(path)
     if "server" in argv:
         terminal = argv[argv.index("--mt5") + 1] if "--mt5" in argv else None
-        return serve(environment(path), terminal, ROOT / "infra" / "logs")
+        programs = ("app.gateway",) if "--gateway-only" in argv else PROGRAMS
+        return serve(environment(path), terminal, ROOT / "infra" / "logs", programs)
     return supervise(environment(path))
 
 

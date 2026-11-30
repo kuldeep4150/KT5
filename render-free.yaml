@@ -37,6 +37,8 @@ services:
     # Only the PC running the price gateway may connect from outside. A blueprint sync restores
     # this list: when the PC's public address changes, change it here as well as in the dashboard.
     ipAllowList:
+      - source: 178.104.211.119/32
+        description: Windows server
       - source: 223.233.82.40/32
         description: price gateway PC
 

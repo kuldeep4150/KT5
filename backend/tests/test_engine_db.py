@@ -353,6 +353,28 @@ async def test_take_profit(env):
     assert (await env.get(Position, r.position_ticket)).close_reason == TradeReason.TP
 
 
+async def test_a_batch_runs_stops_and_pendings_but_only_for_watched_symbols(env, monkeypatch):
+    login = await env.account()
+    stopped = await env.order(login, BUY, "1", sl=D("1.07500"))
+    waiting = await env.order(login, OrderType.BUY_LIMIT, "0.1", price=D("1.07000"))
+    seen: list[str] = []
+    real = env.worker.process_symbol
+
+    async def spy(symbol):
+        seen.append(symbol)
+        return await real(symbol)
+
+    monkeypatch.setattr(env.worker, "process_symbol", spy)
+    watched = await env.worker.watched()
+    assert (await env.get(Position, stopped.position_ticket)).instrument_id in watched
+    assert (await env.get(Order, waiting.order_ticket)).instrument_id in watched
+    env.tick("EURUSD", "1.06900", "1.06902")  # through the stop and the limit
+    await env.worker.process_batch({"EURUSD", "NOT_A_SYMBOL"})
+    assert seen == ["EURUSD"]
+    assert (await env.get(Position, stopped.position_ticket)).close_reason == TradeReason.SL
+    assert (await env.get(Order, waiting.order_ticket)).state == OrderState.FILLED
+
+
 async def test_nothing_triggers_on_a_suspect_price(env):
     login = await env.account()
     r = await env.order(login, BUY, "1", sl=D("1.07500"))

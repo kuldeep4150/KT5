@@ -95,6 +95,28 @@ class TriggerWorker:
             .order_by(Order.ticket))).all()
         return list(stops), list(pendings)
 
+    async def watched(self) -> set[int]:
+        """Instruments that have anything a price could trigger. One query for the whole batch, so a
+        distant database isn't asked about every symbol that merely ticked."""
+        async with self.sm() as s:
+            stops = select(Position.instrument_id).where(
+                Position.status == PositionStatus.OPEN, or_(Position.sl.is_not(None), Position.tp.is_not(None)))
+            pendings = select(Order.instrument_id).where(Order.state == OrderState.PLACED)
+            return set((await s.scalars(stops.union(pendings))).all())
+
+    async def process_batch(self, symbols: set[str]) -> None:
+        if not symbols:
+            return
+        watched = await self.watched()
+        for symbol in sorted(symbols):
+            groups = self.pricing().groups_for(symbol, include_disabled=True)
+            if not any(sp.instrument_id in watched for _, sp in groups):
+                continue
+            try:
+                await self.process_symbol(symbol)
+            except Exception:
+                log.exception("processing %s failed", symbol)
+
     async def process_symbol(self, symbol: str) -> int:
         """Run every trigger that is crossed for `symbol` right now. Returns how many executed."""
         done = 0
@@ -136,11 +158,11 @@ class TriggerWorker:
                 await asyncio.wait_for(self._wake.wait(), timeout)
             self._wake.clear()
             batch, self._dirty = self._dirty, set()
-            for symbol in sorted(batch):
-                try:
-                    await self.process_symbol(symbol)
-                except Exception:
-                    log.exception("processing %s failed", symbol)
+            try:
+                await self.process_batch(batch)
+            except Exception:
+                log.exception("trigger pass failed")
+                self._dirty |= batch  # try these again
             if loop.time() >= next_expiry:
                 await self.expire()
                 next_expiry = loop.time() + self.expiry_interval
