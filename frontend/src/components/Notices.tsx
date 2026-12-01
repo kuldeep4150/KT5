@@ -6,6 +6,7 @@ import { useSession } from "../store/me";
 import { unreadCount, useNotices } from "../store/notices";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
+import { Icon } from "./Icon";
 import { Modal, Stepper, stepPrice } from "./ui";
 
 const POLL_MS = 8000;
@@ -53,9 +54,9 @@ export function NoticeBell() {
 
   return (
     <span ref={box} className="relative">
-      <button className="btn relative" aria-expanded={shown} aria-label={`Notifications, ${unread} unread`}
+      <button className="relative flex h-9 w-9 items-center justify-center rounded-full hover:bg-raised" aria-expanded={shown} aria-label={`Notifications, ${unread} unread`}
         onClick={() => { if (!shown) setSince(seen); setShown(!shown); }}>
-        🔔
+        <Icon name="bell" size={20} />
         {unread > 0 && (
           <span className="absolute -right-1.5 -top-1.5 rounded-full bg-sell px-1 text-[10px] font-bold leading-4 text-white">
             {unread > 9 ? "9+" : unread}

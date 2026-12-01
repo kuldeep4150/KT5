@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { usePrefs } from "./prefs";
 
-export type Page = "dashboard" | "trade" | "orders" | "portfolio" | "funds" | "reports" | "alerts" | "profile";
+export type Page = "dashboard" | "trade" | "orders" | "portfolio" | "funds" | "reports" | "alerts" | "profile" | "referral" | "support";
 
 interface UiState {
   page: Page; // the terminal screen chosen in the top menu

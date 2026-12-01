@@ -6,6 +6,7 @@ import { isStaff } from "./admin/forms";
 import Chart from "./components/Chart";
 import Dashboard from "./components/Dashboard";
 import { ModifyOrderDialog, ModifyPositionDialog } from "./components/EditDialogs";
+import { ReferralPage, SupportPage } from "./components/Extras";
 import Login from "./components/Login";
 import MarketWatch from "./components/MarketWatch";
 import { AlertDialog, AlertsPage, Toasts, useNoticePolling } from "./components/Notices";
@@ -159,6 +160,8 @@ function Terminal() {
               {page === "reports" && <Reports />}
               {page === "alerts" && <AlertsPage />}
               {page === "profile" && <Profile />}
+              {page === "referral" && <ReferralPage />}
+              {page === "support" && <SupportPage />}
             </div>
           )}
         </main>

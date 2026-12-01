@@ -1,0 +1,82 @@
+/* The Referral and Support screens of the profile menu. KT5 does not track referrals or pay
+ * rewards, and has no ticket system, so both say exactly what they do. */
+import { useState } from "react";
+import { useSession } from "../store/me";
+import { useTrading } from "../store/trading";
+import { useUi } from "../store/ui";
+
+function Screen({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="h-full overflow-auto bg-bg p-3" aria-label={title}>
+      <div className="max-w-2xl space-y-3">
+        <h1 className="text-base font-semibold">{title}</h1>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+const Card = ({ children }: { children: React.ReactNode }) => <div className="rounded-lg border border-line bg-panel p-4">{children}</div>;
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button className="btn-primary" onClick={() => {
+      navigator.clipboard.writeText(text).then(() => setDone(true)).catch(() => setDone(false));
+    }}>{done ? "Copied" : label}</button>
+  );
+}
+
+export function ReferralPage() {
+  const address = window.location.origin;
+  const message = `Join me on KT5: ${address} — press "No account? Register" to sign up.`;
+  return (
+    <Screen title="Referral">
+      <Card>
+        <p className="mb-2 font-semibold">Invite someone to KT5</p>
+        <p className="mb-2 text-muted">Copy this message and send it to the person you want to invite.</p>
+        <p className="mb-3 select-all break-words rounded border border-line bg-bg p-2">{message}</p>
+        <div className="flex gap-2">
+          <CopyButton text={message} label="Copy message" />
+          <CopyButton text={address} label="Copy website address" />
+        </div>
+      </Card>
+      <Card><p className="text-muted">Referrals are not tracked and no referral reward is paid at present.</p></Card>
+    </Screen>
+  );
+}
+
+const QUESTIONS: [string, string][] = [
+  ["How do I add funds?", "Open Funds and press Add funds (USDT). Send USDT on the network shown, then enter the amount and transaction ID. Funds appear after our team checks the payment."],
+  ["How do I withdraw?", "Open Funds and press Withdraw (USDT). The amount leaves your balance at once. If the request is rejected, it comes back."],
+  ["Why was my order not accepted?", "The message in the order window or the Journal tab gives the reason, such as not enough free margin or no live price."],
+  ["How do I protect my account?", "Open Profile and switch on two-step sign-in. Never share your password or codes. Our team will not ask for them."],
+];
+
+export function SupportPage() {
+  const me = useSession((s) => s.me);
+  const login = useTrading((s) => s.login);
+  const details = `Name: ${me?.full_name ?? ""}\nEmail: ${me?.email ?? ""}\nAccount: ${login ?? "none"}\nQuestion: `;
+  return (
+    <Screen title="Support">
+      <Card>
+        <p className="mb-2 font-semibold">Contact your administrator</p>
+        <p className="mb-3 text-muted">Send these details with your question. Do not include your password or any code.</p>
+        <pre className="mb-3 select-all whitespace-pre-wrap rounded border border-line bg-bg p-2 font-sans">{details}</pre>
+        <div className="flex flex-wrap gap-2">
+          <CopyButton text={details} label="Copy my details" />
+          <button className="btn" onClick={() => useUi.getState().setPage("reports")}>Open my reports</button>
+        </div>
+      </Card>
+      <Card>
+        <p className="mb-2 font-semibold">Common questions</p>
+        {QUESTIONS.map(([q, a]) => (
+          <details key={q} className="border-t border-line py-2">
+            <summary className="cursor-pointer font-medium">{q}</summary>
+            <p className="mt-1 text-muted">{a}</p>
+          </details>
+        ))}
+      </Card>
+    </Screen>
+  );
+}
