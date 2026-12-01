@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.core.security import PASSWORD_MAX, PASSWORD_MIN
 from app.models.enums import (
@@ -40,7 +41,27 @@ class RegisterIn(_In):
     password: str = Password
     full_name: str = Field(min_length=1, max_length=200)
     country: str | None = Country
-    phone: str | None = Phone
+    # a mobile number with its country code, kept without spaces or punctuation
+    phone: str = Field(max_length=24)
+
+    @field_validator("phone")
+    @classmethod
+    def _mobile(cls, value: str) -> str:
+        number = re.sub(r"[ ()-]", "", value)
+        if not re.fullmatch(r"\+[1-9][0-9]{7,14}", number):
+            raise ValueError("enter the mobile number with its country code, such as +91 98765 43210")
+        return number
+
+
+class VerifyEmailIn(_In):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX)
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class ResendCodeIn(_In):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX)
 
 
 class LoginIn(_In):
@@ -97,6 +118,12 @@ class UserOut(BaseModel):
     created_at: datetime
     last_login_at: datetime | None
     mfa_enabled: bool = False
+    email_pending: bool = False
+
+
+class RegisterOut(UserOut):
+    verification_required: bool = False
+    email_sent: bool = False
 
 
 # ------------------------------------------------------------------ accounts

@@ -366,7 +366,7 @@ async def api(sm):
 async def test_state_and_history_endpoints(sm, api):
     c, cache = api
     email = f"s-{uuid.uuid4().hex[:10]}@example.com"
-    await c.post("/api/v1/auth/register", json={"email": email, "password": "state-test-password", "full_name": "S"})
+    await c.post("/api/v1/auth/register", json={"email": email, "password": "state-test-password", "phone": "+919800000000", "full_name": "S"})
     tok = (await c.post("/api/v1/auth/login", json={"email": email, "password": "state-test-password"})).json()
     h = {"Authorization": f"Bearer {tok['access_token']}"}
     login = (await c.post("/api/v1/accounts", json={"account_type": "STANDARD"}, headers=h)).json()["login"]

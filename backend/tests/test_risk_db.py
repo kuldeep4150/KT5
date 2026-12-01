@@ -379,7 +379,7 @@ async def test_admin_risk_views(env, risk):  # noqa: F811
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         email = f"r-{uuid.uuid4().hex[:8]}@example.com"
         u = (await c.post("/api/v1/auth/register", json={"email": email, "password": "risk-admin-pw1",
-                                                         "full_name": "R"})).json()
+                                                         "phone": "+919800000000", "full_name": "R"})).json()
         async with env.sm() as s, s.begin():
             await s.execute(update(User).where(User.id == uuid.UUID(u["id"])).values(role=UserRole.RISK_MANAGER))
         tok = (await c.post("/api/v1/auth/login", json={"email": email, "password": "risk-admin-pw1"})).json()

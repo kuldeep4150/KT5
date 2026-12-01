@@ -51,13 +51,25 @@ async def get_user_by_email(s: AsyncSession, email: str) -> User | None:
 
 
 async def register(s: AsyncSession, *, email: str, password: str, full_name: str,
-                   country: str | None, phone: str | None, ip: str | None) -> User:
+                   country: str | None, phone: str | None, ip: str | None, confirm_email: bool = False) -> User:
     email = normalize_email(email)
-    if await get_user_by_email(s, email) is not None:
-        raise ApiError(409, "EMAIL_TAKEN", "an account with this email already exists")
+    existing = await get_user_by_email(s, email)
+    if existing is not None:
+        # never confirmed, so nobody has used it: the newest details win (and need the newest code)
+        if not (confirm_email and existing.email_pending and existing.status == UserStatus.ACTIVE
+                and existing.role == UserRole.CLIENT):
+            raise ApiError(409, "EMAIL_TAKEN", "an account with this email already exists")
+        existing.password_hash = await hash_password_async(password)
+        existing.full_name, existing.phone = full_name.strip(), phone
+        existing.country = country.upper() if country else None
+        audit(s, actor_type=ActorType.USER, actor_user_id=existing.id, action="user.register_again",
+              entity_type="user", entity_id=str(existing.id), after={"email": email}, ip=ip)
+        await s.flush()
+        await s.refresh(existing)
+        return existing
     user = User(email=email, password_hash=await hash_password_async(password), full_name=full_name.strip(),
                 country=country.upper() if country else None, phone=phone, role=UserRole.CLIENT,
-                status=UserStatus.ACTIVE, kyc_status=KycStatus.NONE)
+                status=UserStatus.ACTIVE, kyc_status=KycStatus.NONE, email_pending=confirm_email)
     s.add(user)
     try:
         await s.flush()
@@ -67,6 +79,20 @@ async def register(s: AsyncSession, *, email: str, password: str, full_name: str
     await ensure_wallet(s, user.id)  # every user has a main wallet from the start
     audit(s, actor_type=ActorType.USER, actor_user_id=user.id, action="user.register",
           entity_type="user", entity_id=str(user.id), after={"email": email}, ip=ip)
+    return user
+
+
+async def check_password(s: AsyncSession, *, email: str, password: str) -> User:
+    """The user, only for someone who knows the password (and only while the user is active)."""
+    user = await get_user_by_email(s, email)
+    if user is None:
+        await burn_password_check_async(password)
+        raise ApiError(401, "INVALID_CREDENTIALS", "invalid email or password")
+    if not await verify_password_async(user.password_hash, password):
+        raise ApiError(401, "INVALID_CREDENTIALS", "invalid email or password")
+    # only reveal the account state to someone who knows the password
+    if user.status != UserStatus.ACTIVE:
+        raise ApiError(403, "ACCOUNT_DISABLED", f"user is {user.status.value.lower()}")
     return user
 
 
@@ -85,15 +111,9 @@ async def _issue(s: AsyncSession, user: User, family_id: uuid.UUID, user_agent: 
 
 async def login(s: AsyncSession, *, email: str, password: str, user_agent: str | None,
                 ip: str | None, code: str | None = None) -> TokenPair:
-    user = await get_user_by_email(s, email)
-    if user is None:
-        await burn_password_check_async(password)
-        raise ApiError(401, "INVALID_CREDENTIALS", "invalid email or password")
-    if not await verify_password_async(user.password_hash, password):
-        raise ApiError(401, "INVALID_CREDENTIALS", "invalid email or password")
-    # only reveal the account state to someone who knows the password
-    if user.status != UserStatus.ACTIVE:
-        raise ApiError(403, "ACCOUNT_DISABLED", f"user is {user.status.value.lower()}")
+    user = await check_password(s, email=email, password=password)
+    if user.email_pending and get_settings().email_verification:
+        raise ApiError(403, "EMAIL_NOT_VERIFIED", "confirm your email address to sign in")
     method = None
     if user.mfa_enabled:  # asked only of someone who knows the password
         user = await mfa.lock_user(s, user.id)

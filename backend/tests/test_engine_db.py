@@ -546,7 +546,7 @@ async def test_trading_api_end_to_end(env):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         async def user():
             email = f"t-{uuid.uuid4().hex[:10]}@example.com"
-            await c.post("/api/v1/auth/register", json={"email": email, "password": "trading-api-pw1", "full_name": "T"})
+            await c.post("/api/v1/auth/register", json={"email": email, "password": "trading-api-pw1", "phone": "+919800000000", "full_name": "T"})
             tok = (await c.post("/api/v1/auth/login", json={"email": email, "password": "trading-api-pw1"})).json()
             h = {"Authorization": f"Bearer {tok['access_token']}"}
             login = (await c.post("/api/v1/accounts", json={"account_type": "STANDARD"}, headers=h)).json()["login"]

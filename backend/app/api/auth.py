@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, Depends, Request, status
 
 from app.api.deps import client_ip, current_user, limiter_of, transaction
@@ -15,11 +19,14 @@ from app.schemas import (
     MfaSetupOut,
     RefreshIn,
     RegisterIn,
+    RegisterOut,
+    ResendCodeIn,
     TokenOut,
     UserOut,
+    VerifyEmailIn,
 )
 from app.services import auth as svc
-from app.services import mfa
+from app.services import mailer, mfa, verification
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -34,24 +41,50 @@ def _too_many(retry: int) -> ApiError:
                     headers={"Retry-After": str(retry)})
 
 
-@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-async def register(body: RegisterIn, request: Request) -> User:
+CODES_PER_HOUR = 5  # emails to one address
+
+
+async def _limit_codes(request: Request, email: str) -> None:
+    lim = limiter_of(request)
+    if lim is not None and (retry := await lim.consume("email-code", email, CODES_PER_HOUR, 3600)) is not None:
+        raise _too_many(retry)
+
+
+async def _send_code(request: Request, user_id: uuid.UUID, email: str, code: str) -> bool:
+    """Send after the code is committed: a slow mail service must not hold the database."""
+    if await mailer.send(email, *verification.message(code)):
+        return True
+    async with transaction(request) as s:
+        await verification.unsent(s, user_id)
+    return False
+
+
+@router.post("/register", response_model=RegisterOut, status_code=status.HTTP_201_CREATED)
+async def register(body: RegisterIn, request: Request) -> RegisterOut:
     st = get_settings()
     ip, lim = client_ip(request), limiter_of(request)
     if lim is not None and ip is not None:
         retry = await lim.consume("register-ip", ip, st.register_max_per_ip, st.login_window_s)
         if retry is not None:
             raise _too_many(retry)
+    confirm = st.email_verification
+    if confirm:
+        await _limit_codes(request, svc.normalize_email(body.email))
     async with transaction(request) as s:
         user = await svc.register(s, email=body.email, password=body.password, full_name=body.full_name,
-                                  country=body.country, phone=body.phone, ip=ip)
-    return user
+                                  country=body.country, phone=body.phone, ip=ip, confirm_email=confirm)
+        code = await verification.issue(s, user.id) if confirm else None
+        out = RegisterOut(**UserOut.model_validate(user).model_dump(), verification_required=confirm)
+    if code is not None:
+        out.email_sent = await _send_code(request, out.id, out.email, code)
+    return out
 
 
-@router.post("/login", response_model=TokenOut)
-async def login(body: LoginIn, request: Request) -> TokenOut:
+@asynccontextmanager
+async def _counted(request: Request, email: str) -> AsyncIterator[None]:
+    """Limit password guesses around anything that checks a password."""
     st = get_settings()
-    ip, email, lim = client_ip(request), svc.normalize_email(body.email), limiter_of(request)
+    ip, lim = client_ip(request), limiter_of(request)
     w = st.login_window_s
     # Reserve the attempt BEFORE the password check (atomic INCR): per email against
     # targeted guessing, per IP against spraying many emails. Successful logins give
@@ -69,9 +102,7 @@ async def login(body: LoginIn, request: Request) -> TokenOut:
                 raise _too_many(retry)
             reserved.append((name, key))
     try:
-        async with transaction(request) as s:
-            pair = await svc.login(s, email=email, password=body.password,
-                                   user_agent=request.headers.get("user-agent"), ip=ip, code=body.code)
+        yield
     except ApiError as exc:
         guess = exc.code in ("INVALID_CREDENTIALS", "MFA_INVALID")
         if lim is not None and not guess:  # not a guess: don't count it
@@ -87,7 +118,43 @@ async def login(body: LoginIn, request: Request) -> TokenOut:
         await lim.reset("login-email", email, w)  # a correct password clears earlier failures
         if ip is not None:
             await lim.release("login-ip", ip, w)
+
+
+@router.post("/login", response_model=TokenOut)
+async def login(body: LoginIn, request: Request) -> TokenOut:
+    email = svc.normalize_email(body.email)
+    async with _counted(request, email):
+        async with transaction(request) as s:
+            pair = await svc.login(s, email=email, password=body.password,
+                                   user_agent=request.headers.get("user-agent"), ip=client_ip(request),
+                                   code=body.code)
     return _tokens(pair)
+
+
+@router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
+async def verify_email(body: VerifyEmailIn, request: Request) -> None:
+    email = svc.normalize_email(body.email)
+    async with _counted(request, email):
+        async with transaction(request) as s:
+            user = await svc.check_password(s, email=email, password=body.password)
+            if user.email_pending:  # already confirmed: nothing to do
+                await verification.confirm(s, user, body.code, ip=client_ip(request))
+
+
+@router.post("/verify-email/resend", status_code=status.HTTP_204_NO_CONTENT)
+async def resend_code(body: ResendCodeIn, request: Request) -> None:
+    if not get_settings().email_verification:
+        raise ApiError(409, "VERIFICATION_OFF", "no confirmation is needed; sign in")
+    email = svc.normalize_email(body.email)
+    code = None
+    async with _counted(request, email):
+        async with transaction(request) as s:
+            user = await svc.check_password(s, email=email, password=body.password)
+            if user.email_pending:
+                await _limit_codes(request, email)
+                code, user_id = await verification.issue(s, user.id), user.id
+    if code is not None and not await _send_code(request, user_id, email, code):
+        raise ApiError(502, "EMAIL_SEND_FAILED", "the email could not be sent; try again in a moment")
 
 
 @router.post("/refresh", response_model=TokenOut)

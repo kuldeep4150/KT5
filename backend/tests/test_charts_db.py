@@ -110,7 +110,7 @@ async def test_specs_list_tradable_symbols(env):  # noqa: F811
 async def test_order_check_estimates_without_placing_anything(env):  # noqa: F811
     async with _client(env) as c:
         email = f"c-{uuid.uuid4().hex[:8]}@example.com"
-        await c.post("/api/v1/auth/register", json={"email": email, "password": "check-order-pw1", "full_name": "C"})
+        await c.post("/api/v1/auth/register", json={"email": email, "password": "check-order-pw1", "phone": "+919800000000", "full_name": "C"})
         tok = (await c.post("/api/v1/auth/login", json={"email": email, "password": "check-order-pw1"})).json()
         h = {"Authorization": f"Bearer {tok['access_token']}"}
         login = (await c.post("/api/v1/accounts", json={"account_type": "STANDARD"}, headers=h)).json()["login"]

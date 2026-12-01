@@ -39,6 +39,29 @@ body { font-size: 12px; font-variant-numeric: tabular-nums; }
   background: linear-gradient(90deg, #0c1e33, #14314f);
 }
 
+/* the sign-in page: a dark trading floor of its own, whatever the theme */
+.authpage {
+  --bg: 7 14 28; --panel: 15 28 52; --raised: 31 52 86; --line: 48 70 106;
+  --ink: 240 245 252; --muted: 150 170 198; --up: 52 211 153; --down: 248 113 113; --accent: 56 150 255;
+  color-scheme: dark; color: rgb(var(--ink));
+  background-color: rgb(var(--bg));
+  background-image:
+    radial-gradient(60rem 36rem at 8% 12%, rgba(37, 99, 235, 0.32), transparent 60%),
+    radial-gradient(48rem 32rem at 96% 88%, rgba(16, 185, 129, 0.20), transparent 60%),
+    linear-gradient(rgba(148, 178, 230, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 178, 230, 0.07) 1px, transparent 1px);
+  background-size: auto, auto, 44px 44px, 44px 44px;
+  background-attachment: local;
+}
+.authpage .glass { background: rgba(17, 32, 60, 0.72); border: 1px solid rgba(148, 178, 230, 0.18); }
+.brand-gradient { background: linear-gradient(135deg, #2563eb, #0ea5a4); }
+.gradient-text { background: linear-gradient(90deg, #60a5fa, #34d399); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.auth-field {
+  @apply w-full rounded-xl border border-line bg-black/25 py-3 pl-11 pr-3 text-sm text-ink outline-none transition focus:border-accent;
+}
+.auth-field:focus { box-shadow: 0 0 0 3px rgb(var(--accent) / 0.25); }
+.auth-field:-webkit-autofill { -webkit-text-fill-color: rgb(var(--ink)); box-shadow: 0 0 0 100px #12223f inset; }
+
 /* Market Watch flash on each price change */
 @keyframes flash-up { from { background: rgba(63, 185, 80, 0.35); } to { background: transparent; } }
 @keyframes flash-down { from { background: rgba(248, 81, 73, 0.35); } to { background: transparent; } }

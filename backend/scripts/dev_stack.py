@@ -29,6 +29,7 @@ DB_URL = os.environ.get("KT5_DEV_DATABASE_URL", "postgresql+asyncpg://kt5:kt5@12
 API_PORT = int(os.environ.get("KT5_DEV_API_PORT", "8000"))
 GATEWAY_PORT = int(os.environ.get("KT5_DEV_GATEWAY_PORT", "7400"))
 os.environ["KT5_DATABASE_URL"] = DB_URL  # before app imports read settings
+os.environ.setdefault("KT5_EMAIL_LOG_CODES", "true")  # new users confirm a code, printed here instead of emailed
 sys.path[:0] = [str(BACKEND), str(BACKEND / "scripts")]
 os.chdir(BACKEND)
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CHAR, BigInteger, DateTime, ForeignKey, Index, SmallInteger, String, func, text
+from sqlalchemy import CHAR, BigInteger, Boolean, DateTime, ForeignKey, Index, SmallInteger, String, func, text
 from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -35,6 +35,9 @@ class User(TimestampMixin, Base):
     mfa_failures: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default=text("0"))
     mfa_locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # waiting for the emailed code (services/verification.py): such a user cannot sign in yet
+    email_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     accounts: Mapped[list[TradingAccount]] = relationship(back_populates="user")  # noqa: F821
 

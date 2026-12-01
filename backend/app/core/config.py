@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, PostgresDsn, RedisDsn, model_validator
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-never-use-in-prod"  # >= 32 bytes for HS256
@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     login_max_failures_per_ip: int = 50
     login_window_s: int = 300
     password_hash_workers: int = 4  # Argon2 thread pool per API process
+
+    # ---- confirmation codes by email (app/services/mailer.py) ---------------
+    # a Brevo API key and the sender address verified there; without both, new users are not asked for a code
+    email_api_key: SecretStr | None = None
+    email_from: str | None = None
+    email_from_name: str = "KT5"
+    # development only: no email is sent, the message is written to the log
+    email_log_codes: bool = False
 
     # ---- risk engine (Phase G) ----------------------------------------------
     risk_interval_ms: int = 500  # margin call / stop-out pass
@@ -113,6 +121,13 @@ class Settings(BaseSettings):
         if self.mfa_key and len(self.mfa_key) >= 32:
             return self.mfa_key
         return _DEV_MFA_KEY if self.env == "dev" else None
+
+    @property
+    def email_verification(self) -> bool:
+        """Whether a new user must confirm a code sent to their email address."""
+        if self.email_api_key and self.email_api_key.get_secret_value() and self.email_from:
+            return True
+        return self.env == "dev" and self.email_log_codes
 
     @property
     def gateway_tls_enabled(self) -> bool:

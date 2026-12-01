@@ -23,7 +23,7 @@ export default function Profile() {
   const me = useSession((s) => s.me);
   const { accounts, login, openAccount } = useTrading();
   const rows: [string, string | undefined][] = [
-    ["Name", me?.full_name], ["Email", me?.email], ["Role", me?.role], ["Member since", me?.created_at?.slice(0, 10)],
+    ["Name", me?.full_name], ["Email", me?.email], ["Mobile", me?.phone ?? undefined], ["Role", me?.role], ["Member since", me?.created_at?.slice(0, 10)],
   ];
 
   return (

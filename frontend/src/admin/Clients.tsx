@@ -14,7 +14,7 @@ interface Detail {
   positions: { ticket: number; symbol: string; side: string; volume: string; price_open: string; profit: string | null }[];
   ledger: { entry_id: number; at: string; type: string; ledger: string; amount: string; description: string; reversed: boolean; reversible: boolean }[];
 }
-interface UserRow { id: string; email: string; full_name: string; role: string; status: string; kyc_status: string; accounts: number }
+interface UserRow { id: string; email: string; full_name: string; phone: string | null; email_pending: boolean; role: string; status: string; kyc_status: string; accounts: number }
 
 export default function Clients({ writer, role }: { writer: boolean; role: string }) {
   const [view, setView] = useState<"accounts" | "users">("accounts");
@@ -47,10 +47,11 @@ export default function Clients({ writer, role }: { writer: boolean; role: strin
               ))}
             </Table>
           ) : (
-            <Table label="Users" head={["Email", "Name", "Role", "Status", "KYC", "Accounts", ""]} empty={users.data?.items.length === 0}>
+            <Table label="Users" head={["Email", "Name", "Mobile", "Role", "Status", "KYC", "Accounts", ""]} empty={users.data?.items.length === 0}>
               {users.data?.items.map((u) => (
                 <tr key={u.id} className="hover:bg-raised/60">
-                  <td className="td">{u.email}</td><td className="td">{u.full_name}</td><td className="td">{u.role}</td><td className="td">{u.status}</td>
+                  <td className="td">{u.email}{u.email_pending && <span className="text-warn"> · email not confirmed</span>}</td><td className="td">{u.full_name}</td>
+                  <td className="td">{u.phone ?? "—"}</td><td className="td">{u.role}</td><td className="td">{u.status}</td>
                   <td className="td">{u.kyc_status}</td><td className="td">{u.accounts}</td>
                   <td className="td"><button className="btn py-0" disabled={!writer} aria-label={`Edit user ${u.email}`} onClick={() => setUser(u)}>Edit</button></td>
                 </tr>

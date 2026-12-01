@@ -52,7 +52,7 @@ def _email() -> str:
 
 async def _register(c, email=None, password=PW) -> dict:
     r = await c.post("/api/v1/auth/register", json={"email": email or _email(), "password": password,
-                                                    "full_name": "Test User", "country": "gb"})
+                                                    "phone": "+919800000000", "full_name": "Test User", "country": "gb"})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -78,7 +78,7 @@ async def test_register_normalizes_email_and_rejects_duplicates(env):
     email = _email()
     u = await _register(c, email.upper())
     assert u["email"] == email and u["role"] == "CLIENT" and u["status"] == "ACTIVE" and u["country"] == "GB"
-    r = await c.post("/api/v1/auth/register", json={"email": email, "password": PW, "full_name": "X"})
+    r = await c.post("/api/v1/auth/register", json={"email": email, "password": PW, "phone": "+919800000000", "full_name": "X"})
     assert r.status_code == 409 and r.json()["error"] == "EMAIL_TAKEN"
 
 

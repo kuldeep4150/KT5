@@ -32,7 +32,7 @@ class Ctx:
     async def staff(self, role: UserRole = UserRole.ADMIN) -> tuple[str, dict]:
         email = f"adm-{uuid.uuid4().hex[:10]}@example.com"
         u = (await self.c.post("/api/v1/auth/register", json={"email": email, "password": "admin-test-pw-1",
-                                                              "full_name": "Staff"})).json()
+                                                              "phone": "+919800000000", "full_name": "Staff"})).json()
         async with self.env.sm() as s, s.begin():
             await s.execute(update(User).where(User.id == uuid.UUID(u["id"])).values(role=role))
         t = (await self.c.post("/api/v1/auth/login", json={"email": email, "password": "admin-test-pw-1"})).json()

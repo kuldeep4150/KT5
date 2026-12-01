@@ -296,7 +296,7 @@ async def _scenario(stack: Stack, api_port: int, gw_port: int, cert, app_dsn: st
 
         # ---- people and money -------------------------------------------------
         async def signup(email: str, pw: str) -> None:
-            r = await c.post("/api/v1/auth/register", json={"email": email, "password": pw, "full_name": "E2E"})
+            r = await c.post("/api/v1/auth/register", json={"email": email, "password": pw, "phone": "+919800000000", "full_name": "E2E"})
             assert r.status_code == 201, r.text
 
         async def signin(email: str, pw: str) -> dict:

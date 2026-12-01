@@ -52,7 +52,7 @@ async def test_every_user_has_one_wallet_with_its_own_number(env, api):  # noqa:
 async def test_registering_creates_the_wallet(env, api):  # noqa: F811
     email = f"{uuid.uuid4().hex[:12]}@example.com"
     r = await api.post("/api/v1/auth/register", json={"email": email, "password": uuid.uuid4().hex,
-                                                      "full_name": "New Client"})
+                                                      "phone": "+919800000000", "full_name": "New Client"})
     assert r.status_code in (200, 201), r.text
     async with env.sm() as s:
         found = await s.scalar(text("SELECT count(*) FROM wallets w JOIN users u ON u.id = w.user_id "
