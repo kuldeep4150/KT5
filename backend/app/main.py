@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.accounts import router as accounts_router
 from app.api.admin import router as admin_router
 from app.api.admin_config import router as admin_config_router
+from app.api.admin_ledger import router as admin_ledger_router
 from app.api.admin_ops import router as admin_ops_router
 from app.api.admin_risk import router as admin_risk_router
 from app.api.admin_system import router as admin_system_router
@@ -149,7 +150,8 @@ def create_app(market: MarketServices | None = None, *, sessionmaker: async_sess
                        allow_headers=["Authorization", "Content-Type"])
     install_error_handlers(app)
     for r in (auth_router, accounts_router, trading_router, admin_router, admin_ops_router, admin_config_router,
-              admin_system_router, admin_risk_router, alerts_router, deposits_router, withdrawals_router,
+              admin_system_router, admin_risk_router, admin_ledger_router, alerts_router,
+              deposits_router, withdrawals_router,
               charts_router, market_router):
         app.include_router(r)
 
