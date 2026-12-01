@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { isStaff } from "../admin/forms";
 import { api } from "../api/client";
 import { initials } from "../lib/name";
-import { money } from "../lib/num";
+import { unit } from "../lib/currency";
+import { useCash, useCurrency } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useSession } from "../store/me";
 import { useTheme } from "../store/theme";
@@ -22,6 +23,8 @@ const PAGES: [Page, string, IconName][] = [
 export default function TopBar() {
   const page = useUi((s) => s.page);
   const { accounts, login, state, online, switchAccount, openAccount } = useTrading();
+  const cash = useCash();
+  const setInr = useCurrency((s) => s.setInr);
   const feed = useMarket((s) => s.feed);
   const ping = useMarket((s) => s.pingMs);
   const selected = useMarket((s) => s.selected);
@@ -37,10 +40,20 @@ export default function TopBar() {
         {accounts.length === 0 && <option value="">No account</option>}
         {accounts.map((a) => (
           <option key={a.login} value={a.login}>
-            {a.login} · {a.account_type === "CENT" ? "Cent" : "Standard"} · {a.currency} · 1:{a.leverage}
+            {a.login} · {a.account_type === "CENT" ? "Cent" : "Standard"} · {unit(a.currency, cash.inr)} · 1:{a.leverage}
           </option>
         ))}
       </select>
+      {account && (
+        <div role="group" aria-label="Show account money in" className="flex rounded-md bg-white/5 p-0.5" title="Display only: 1 USD = 100 INR. Your wallet stays in USD.">
+          {([false, true] as const).map((v) => (
+            <button key={String(v)} aria-pressed={cash.inr === v} onClick={() => setInr(v)}
+              className={`rounded px-2.5 py-1 text-[12px] font-semibold ${cash.inr === v ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>
+              {v ? "INR" : account.currency}
+            </button>
+          ))}
+        </div>
+      )}
       {accounts.length === 0 && (
         <>
           <button className="btn" onClick={() => openAccount("STANDARD")}>Open Standard</button>
@@ -64,9 +77,9 @@ export default function TopBar() {
           ))}
         </nav>
         <button className="flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-white/5 px-3 py-1.5 font-semibold hover:bg-raised"
-          title={state ? `Balance. Equity ${money(state.equity)}, open profit ${money(state.floating)}` : "Balance"}
+          title={state ? `Balance. Equity ${cash.text(state.equity)}, open profit ${cash.text(state.floating)}` : "Balance"}
           aria-label="Balance" onClick={() => useUi.getState().setPage("funds")}>
-          <Icon name="wallet" />{money(state?.balance)} {state?.currency}
+          <Icon name="wallet" />{cash.text(state?.balance)} {cash.unit}
         </button>
         <button className="btn-primary whitespace-nowrap py-1.5" disabled={login === null} title="New order (F9)"
           onClick={() => useUi.getState().openOrder(selected, "BUY")}>+ Order</button>

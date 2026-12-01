@@ -1,11 +1,12 @@
 /* The signed-in user: details, accounts, preferences and security. */
 import { useState } from "react";
 import { api } from "../api/client";
-import { money } from "../lib/num";
+import { cashText, unit } from "../lib/currency";
 import { useSession } from "../store/me";
 import { KINDS, usePrefs, validLots, type Kind, type StartPage } from "../store/prefs";
 import { ACCENTS, useTheme } from "../store/theme";
 import { useTrading } from "../store/trading";
+import { useCurrency } from "../store/currency";
 import { useUi } from "../store/ui";
 
 const SWATCH = { blue: "bg-[#1f68dc]", indigo: "bg-[#4f46e5]", teal: "bg-[#0c7a70]", purple: "bg-[#7e3acd]" };
@@ -22,6 +23,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 export default function Profile() {
   const me = useSession((s) => s.me);
   const { accounts, login, openAccount } = useTrading();
+  const inr = useCurrency((s) => s.inr);
   const rows: [string, string | undefined][] = [
     ["Name", me?.full_name], ["Email", me?.email], ["Mobile", me?.phone ?? undefined], ["Role", me?.role], ["Member since", me?.created_at?.slice(0, 10)],
   ];
@@ -43,7 +45,7 @@ export default function Profile() {
               <li key={a.login} className="flex flex-wrap justify-between gap-2">
                 <span>{a.login} · {a.account_type === "CENT" ? "Cent" : "Standard"} · 1:{a.leverage}
                   {a.login === login && <span className="ml-1 rounded bg-accent/15 px-1 text-[10px] text-accent">in use</span>}</span>
-                <b>{money(a.balance)} {a.currency}</b>
+                <b>{cashText(a.balance, a.currency, inr)} {unit(a.currency, inr)}</b>
               </li>
             ))}
             {!accounts.length && <li className="text-muted">No account yet</li>}

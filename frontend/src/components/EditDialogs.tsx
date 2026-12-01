@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Order, Position, Spec } from "../api/types";
-import { D, isNum, money, pips, signClass, stepVolume } from "../lib/num";
+import { D, isNum, pips, signClass, stepVolume } from "../lib/num";
+import { useCash } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
@@ -20,6 +21,7 @@ function PositionForm({ p, spec }: { p: Position; spec: Spec }) {
   const close = useUi((s) => s.editPosition);
   const { modifyPosition, close: closePosition, busy } = useTrading();
   const live = useMarket((s) => s.quotes[p.symbol]);
+  const cash = useCash();
   const [sl, setSl] = useState(p.sl ?? "");
   const [tp, setTp] = useState(p.tp ?? "");
   const [volume, setVolume] = useState(p.volume);
@@ -34,7 +36,7 @@ function PositionForm({ p, spec }: { p: Position; spec: Spec }) {
       <div className="space-y-3">
         <div className="flex justify-between">
           <span>Open <b>{p.price_open}</b> → now <b>{ref}</b></span>
-          <b className={signClass(p.profit)}>{money(p.profit)}</b>
+          <b className={signClass(p.profit)}>{cash.text(p.profit)}</b>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {([["Stop Loss", sl, setSl], ["Take Profit", tp, setTp]] as const).map(([label, v, setV]) => (

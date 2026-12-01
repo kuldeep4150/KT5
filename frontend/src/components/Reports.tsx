@@ -2,8 +2,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { Deal, LedgerLine } from "../api/types";
+import { cashText, shown, unit } from "../lib/currency";
 import { money, signClass } from "../lib/num";
 import { collect, periodRange, PERIODS, pnlBy, toCsv, totals, within, type Period } from "../lib/reports";
+import { useCurrency } from "../store/currency";
 import { useTrading } from "../store/trading";
 import { Stats } from "./ui";
 
@@ -11,7 +13,7 @@ type Tab = "trades" | "pnl" | "ledger";
 const TABS: [Tab, string][] = [["trades", "Trade history"], ["pnl", "Profit and loss"], ["ledger", "Ledger"]];
 const time = (iso: string) => new Date(iso).toISOString().slice(0, 19).replace("T", " ");
 
-interface Sheet { head: string[]; rows: (string | number | null)[][]; money: number[]; figures?: number[] } // money: coloured and formatted; figures: formatted only
+interface Sheet { head: string[]; rows: (string | number | null)[][]; money: number[]; figures?: number[]; amounts: number[] } // money: coloured and formatted; figures: formatted only
 
 function download(name: string, text: string) {
   // the marker at the start makes spreadsheet programs read the file as UTF-8
@@ -26,6 +28,7 @@ function download(name: string, text: string) {
 export default function Reports() {
   const login = useTrading((s) => s.login);
   const currency = useTrading((s) => s.state?.currency ?? "");
+  const inr = useCurrency((s) => s.inr);
   const [tab, setTab] = useState<Tab>("trades");
   const [period, setPeriod] = useState<Period>("week");
   const [from, setFrom] = useState("");
@@ -60,21 +63,27 @@ export default function Reports() {
   const ledger = (data?.ledger ?? []).filter((l) => range && within(l.posted_at, range));
   const t = totals(deals);
 
-  const sheet: Sheet = tab === "trades" ? {
+  const source: Sheet = tab === "trades" ? {
     head: ["Deal", "Time (UTC)", "Entry", "Side", "Lots", "Symbol", "Price", "Position", "Reason", "Commission", "Swap", "Profit"],
     rows: deals.map((d) => [d.ticket, time(d.executed_at), d.entry, d.side, d.volume, d.symbol, d.price, d.position_ticket,
       d.reason, d.commission, d.swap, d.profit]),
-    money: [11],
+    money: [11], amounts: [9, 10, 11],
   } : tab === "pnl" ? {
     head: [group === "day" ? "Day (UTC)" : "Symbol", "Closed trades", "Lots", "Profit", "Swap", "Commission", "Net result"],
     rows: pnlBy(deals, group === "day" ? (d) => d.executed_at.slice(0, 10) : (d) => d.symbol)
       .map((r) => [r.key, r.trades, r.lots, r.profit, r.swap, r.commission, r.net]),
-    money: [3, 6],
+    money: [3, 6], amounts: [3, 4, 5, 6],
   } : {
     head: ["Entry", "Time (UTC)", "Type", "Ledger", "Amount", "Balance after", "Description"],
     rows: ledger.map((l) => [l.entry_id, time(l.posted_at), l.entry_type, l.ledger, l.amount, l.balance_after, l.description]),
     money: [4],
-    figures: [5],
+    figures: [5], amounts: [4, 5],
+  };
+  // what is on screen and in the file are the same: in rupees when chosen, and the heading says so
+  const sheet: Sheet = !inr ? source : {
+    ...source,
+    head: source.head.map((h, i) => (source.amounts.includes(i) ? `${h} (INR)` : h)),
+    rows: source.rows.map((r) => r.map((v, i) => (source.amounts.includes(i) ? shown(String(v), currency, true)! : v))),
   };
 
   return (
@@ -119,12 +128,12 @@ export default function Reports() {
       </div>
       {tab !== "ledger" && data && (
         <Stats label="Period totals" items={[
-          ["Net result", `${money(t.net)} ${currency}`, signClass(t.net)],
+          ["Net result", `${cashText(t.net, currency, inr)} ${unit(currency, inr)}`, signClass(t.net)],
           ["Closed trades", String(t.trades)],
           ["Lots closed", t.lots],
           ["Winning trades", t.winRate],
-          ["Gains", money(t.gain), signClass(t.gain)],
-          ["Losses", money(t.loss), signClass(t.loss)],
+          ["Gains", cashText(t.gain, currency, inr), signClass(t.gain)],
+          ["Losses", cashText(t.loss, currency, inr), signClass(t.loss)],
         ]} />
       )}
       {data && !data.complete && <p className="px-3 py-1 text-warn">This period is very long: only the latest 10,000 records are included.</p>}

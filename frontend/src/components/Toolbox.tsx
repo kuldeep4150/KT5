@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { Deal, LedgerLine, Order, Position } from "../api/types";
-import { D, money, signClass } from "../lib/num";
+import { D, signClass } from "../lib/num";
 import { useJournal } from "../store/journal";
+import { useCash } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
@@ -60,6 +61,7 @@ export function TradeTab({ selection }: { selection?: Selection }) {
     ...columns,
   ];
   const level = state?.margin_level;
+  const cash = useCash();
   const Item = ({ label, value, cls = "" }: { label: string; value: string; cls?: string }) => (
     <span className="whitespace-nowrap"><span className="text-muted">{label}: </span><b className={cls}>{value}</b></span>
   );
@@ -73,13 +75,13 @@ export function TradeTab({ selection }: { selection?: Selection }) {
       </div>
       {/* the Portfolio screen has these figures at the top; the missing-price warning stays everywhere */}
       <div className={`shrink-0 flex-wrap gap-x-5 gap-y-1 border-t border-line bg-raised px-3 py-1.5 ${selection && state?.complete !== false ? "hidden" : "flex"}`} aria-label="Account summary">
-        <Item label="Balance" value={money(state?.balance)} />
-        {state && !D(state.credit).isZero() && <Item label="Credit" value={money(state.credit)} />}
-        <Item label="Equity" value={money(state?.equity)} />
-        <Item label="Margin" value={money(state?.margin)} />
-        <Item label="Free Margin" value={money(state?.free_margin)} cls={state ? signClass(state.free_margin) : ""} />
+        <Item label="Balance" value={cash.text(state?.balance)} />
+        {state && !D(state.credit).isZero() && <Item label="Credit" value={cash.text(state.credit)} />}
+        <Item label="Equity" value={cash.text(state?.equity)} />
+        <Item label="Margin" value={cash.text(state?.margin)} />
+        <Item label="Free Margin" value={cash.text(state?.free_margin)} cls={state ? signClass(state.free_margin) : ""} />
         <Item label="Margin Level" value={level ? `${level}%` : "—"} cls={state?.margin_call ? "text-warn" : ""} />
-        <span className="ml-auto"><Item label="Total P/L" value={money(state?.floating)} cls={signClass(state?.floating)} /> <span className="text-muted">{state?.currency}</span></span>
+        <span className="ml-auto"><Item label="Total P/L" value={cash.text(state?.floating)} cls={signClass(state?.floating)} /> <span className="text-muted">{cash.unit}</span></span>
         {state && !state.complete && <span className="text-warn">Some positions have no price ({state.unpriced.join(", ")}): totals are partial</span>}
       </div>
     </div>
@@ -87,6 +89,7 @@ export function TradeTab({ selection }: { selection?: Selection }) {
 }
 
 function PositionRow({ p, selection }: { p: Position; selection?: Selection }) {
+  const cash = useCash();
   const edit = useUi((s) => s.editPosition);
   const select = useMarket((s) => s.select);
   const close = useTrading((s) => s.close);
@@ -109,8 +112,8 @@ function PositionRow({ p, selection }: { p: Position; selection?: Selection }) {
       <td className="td">{p.price_current ?? "—"}</td>
       <td className="td">{p.sl ?? "—"}</td>
       <td className="td">{p.tp ?? "—"}</td>
-      <td className={`td ${signClass(p.swap)}`}>{money(p.swap)}</td>
-      <td className={`td font-semibold ${signClass(p.profit)}`}>{money(p.profit)}</td>
+      <td className={`td ${signClass(p.swap)}`}>{cash.text(p.swap)}</td>
+      <td className={`td font-semibold ${signClass(p.profit)}`}>{cash.text(p.profit)}</td>
       <td className="td" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <button className="btn px-1.5 py-0" aria-label={`Modify position ${p.ticket}`} onClick={() => edit(p.ticket)}>✎</button>{" "}
         {/* one click closes at the market, as with the buttons on the chart; greyed while it is being sent */}
@@ -177,6 +180,7 @@ export function HistoryTab({ views = ["deals", "orders", "balance"] }: { views?:
   const [ledger, setLedger] = useState<LedgerLine[]>([]);
   const [error, setError] = useState("");
   const symbols = useMarket((s) => s.symbols);
+  const cash = useCash();
 
   useEffect(() => {
     if (login === null) return;
@@ -212,7 +216,7 @@ export function HistoryTab({ views = ["deals", "orders", "balance"] }: { views?:
         {view === "deals" && (
           <span className="ml-auto" aria-label="Realized result">
             {deals.length >= 500 && <span className="mr-2 text-warn">Latest 500 deals only</span>}
-            Realized (profit + swap − commission): <b className={signClass(total)}>{money(total)}</b>
+            Realized (profit + swap − commission): <b className={signClass(total)}>{cash.text(total)}{cash.inr ? " INR" : ""}</b>
           </span>
         )}
         {error && <span className="text-down">{error}</span>}
@@ -225,8 +229,8 @@ export function HistoryTab({ views = ["deals", "orders", "balance"] }: { views?:
                 <td className="td">{d.ticket}</td><td className="td text-muted">{time(d.executed_at)}</td><td className="td">{d.entry}</td>
                 <td className={`td ${d.side === "BUY" ? "text-buy" : "text-down"}`}>{d.side}</td><td className="td">{d.volume}</td>
                 <td className="td">{d.symbol}</td><td className="td">{d.price}</td><td className="td">{d.position_ticket}</td>
-                <td className="td">{d.reason}</td><td className="td">{money(d.commission)}</td><td className="td">{money(d.swap)}</td>
-                <td className={`td ${signClass(d.profit)}`}>{money(d.profit)}</td>
+                <td className="td">{d.reason}</td><td className="td">{cash.text(d.commission)}</td><td className="td">{cash.text(d.swap)}</td>
+                <td className={`td ${signClass(d.profit)}`}>{cash.text(d.profit)}</td>
               </tr>
             ))}
             {shownDeals.length === 0 && <Empty cols={12} text="No deals in this period" />}
@@ -251,8 +255,8 @@ export function HistoryTab({ views = ["deals", "orders", "balance"] }: { views?:
             {ledger.filter((l) => keep(l.posted_at)).map((l, i) => (
               <tr key={`${l.entry_id}-${i}`} className="border-b border-line/50">
                 <td className="td">{l.entry_id}</td><td className="td text-muted">{time(l.posted_at)}</td><td className="td">{l.entry_type}</td>
-                <td className="td">{l.ledger}</td><td className={`td ${signClass(l.amount)}`}>{money(l.amount)}</td>
-                <td className="td">{money(l.balance_after)}</td><td className="td text-muted">{l.description}</td>
+                <td className="td">{l.ledger}</td><td className={`td ${signClass(l.amount)}`}>{cash.text(l.amount)}</td>
+                <td className="td">{cash.text(l.balance_after)}</td><td className="td text-muted">{l.description}</td>
               </tr>
             ))}
             {ledger.length === 0 && <Empty cols={7} text="No money movements yet" />}

@@ -1,6 +1,8 @@
 /* Price alerts and notifications: the bell, pop-up messages, the new-alert window and the Alerts screen. */
 import { useEffect, useRef, useState } from "react";
 import type { Notice, PriceAlert } from "../api/types";
+import { inRupees } from "../lib/currency";
+import { useCurrency } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useSession } from "../store/me";
 import { unreadCount, useNotices } from "../store/notices";
@@ -39,6 +41,7 @@ export function NoticeBell() {
   const { items, seen, loaded, error, markRead } = useNotices();
   const [shown, setShown] = useState(false);
   const [since, setSince] = useState(0); // what counted as unread when the list was opened
+  const inr = useCurrency((s) => s.inr);
   const box = useRef<HTMLSpanElement>(null);
   const unread = unreadCount(items, seen);
 
@@ -78,7 +81,7 @@ export function NoticeBell() {
                     <b className={n.kind === "RISK" ? "text-warn" : ""}>{Date.parse(n.at) > since && <span className="mr-1 text-accent">●</span>}{n.title}</b>
                     <span className="shrink-0 text-[11px] text-muted">{time(n.at).slice(5, 16)}</span>
                   </span>
-                  <span className="text-muted">{n.text}{n.login ? ` Account ${n.login}.` : ""}</span>
+                  <span className="text-muted">{inRupees(n.text, inr)}{n.login ? ` Account ${n.login}.` : ""}</span>
                 </button>
               </li>
             ))}
@@ -101,6 +104,7 @@ export function Toasts() {
 }
 
 function Toast({ n }: { n: Notice }) {
+  const inr = useCurrency((s) => s.inr);
   const dismiss = useNotices((s) => s.dismiss);
   useEffect(() => {
     const t = setTimeout(() => dismiss(n.id), TOAST_MS);
@@ -109,7 +113,7 @@ function Toast({ n }: { n: Notice }) {
   return (
     <div role="status" className="pointer-events-auto flex gap-2 rounded-lg border border-accent bg-panel p-3 shadow-2xl">
       <button className="flex-1 text-left" onClick={() => { dismiss(n.id); open(n); }}>
-        <b className="block">{n.title}</b><span className="text-muted">{n.text}</span>
+        <b className="block">{n.title}</b><span className="text-muted">{inRupees(n.text, inr)}</span>
       </button>
       <button className="self-start px-1 text-muted hover:text-ink" aria-label="Dismiss" onClick={() => dismiss(n.id)}>✕</button>
     </div>

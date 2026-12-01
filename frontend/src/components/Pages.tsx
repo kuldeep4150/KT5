@@ -1,6 +1,7 @@
 /* The Orders, Portfolio and Funds screens of the top menu. */
 import { useState } from "react";
-import { D, money, signClass } from "../lib/num";
+import { D, signClass } from "../lib/num";
+import { useCash } from "../store/currency";
 import { useTrading } from "../store/trading";
 import { Modal, Stats } from "./ui";
 import { AddFunds, MyDeposits } from "./Deposits";
@@ -41,6 +42,7 @@ export function OrdersPage() {
 }
 
 export function PortfolioPage() {
+  const cash = useCash();
   const state = useTrading((s) => s.state);
   const positions = useTrading((s) => s.positions);
   const close = useTrading((s) => s.close);
@@ -75,9 +77,9 @@ export function PortfolioPage() {
       <div className="flex h-full flex-col">
         <Stats label="Portfolio summary" items={[
           ["Open positions", String(positions.length)],
-          ["Unrealised P/L", money(state?.floating), signClass(state?.floating)],
-          ["Used margin", money(state?.margin)],
-          ["Equity", money(state?.equity)],
+          ["Unrealised P/L", cash.text(state?.floating), signClass(state?.floating)],
+          ["Used margin", cash.text(state?.margin)],
+          ["Equity", cash.text(state?.equity)],
         ]} />
         <div className="min-h-0 flex-1">
           <TradeTab selection={{
@@ -92,7 +94,7 @@ export function PortfolioPage() {
           <ul className="mb-3 space-y-1">
             {named.map((p) => (
               <li key={p.ticket} className="flex justify-between gap-3">
-                <span>#{p.ticket} {p.side} {p.volume} {p.symbol}</span><b className={signClass(p.profit)}>{money(p.profit)}</b>
+                <span>#{p.ticket} {p.side} {p.volume} {p.symbol}</span><b className={signClass(p.profit)}>{cash.text(p.profit)}</b>
               </li>
             ))}
           </ul>
@@ -109,6 +111,7 @@ export function PortfolioPage() {
 }
 
 export function FundsPage() {
+  const cash = useCash();
   const state = useTrading((s) => s.state);
   const login = useTrading((s) => s.login);
   const [tab, setTab] = useState<"wallet" | "history" | "deposits" | "withdrawals">("wallet");
@@ -127,15 +130,15 @@ export function FundsPage() {
     }>
       <div className="flex h-full flex-col overflow-auto">
         <WalletCard wallet={wallet} error={error} onAdd={() => setOpen("add")} onWithdraw={() => setOpen("withdraw")} onTransfer={() => setOpen("transfer")} />
-        <h2 className="px-3 pt-3 text-sm font-semibold">{login === null ? "No trading account yet" : `Trading account ${login} (${state?.currency ?? ""})`}</h2>
+        <h2 className="px-3 pt-3 text-sm font-semibold">{login === null ? "No trading account yet" : `Trading account ${login} (${cash.unit})`}</h2>
         <Stats label="Funds summary" items={[
-          ["Balance", money(state?.balance)],
-          ["Credit", money(state?.credit)],
-          ["Equity", money(state?.equity)],
-          ["Used margin", money(state?.margin)],
-          ["Available margin", money(state?.free_margin), state && D(state.free_margin).lt(0) ? "text-down" : ""],
+          ["Balance", cash.text(state?.balance)],
+          ["Credit", cash.text(state?.credit)],
+          ["Equity", cash.text(state?.equity)],
+          ["Used margin", cash.text(state?.margin)],
+          ["Available margin", cash.text(state?.free_margin), state && D(state.free_margin).lt(0) ? "text-down" : ""],
           ["Margin level", state?.margin_level ? `${state.margin_level}%` : "—", state?.margin_call ? "text-warn" : ""],
-          ["Unrealised P/L", money(state?.floating), signClass(state?.floating)],
+          ["Unrealised P/L", cash.text(state?.floating), signClass(state?.floating)],
         ]} />
         <div className="min-h-[10rem] flex-1">
           {tab === "wallet" && <WalletHistory wallet={wallet} error={error} />}

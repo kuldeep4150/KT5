@@ -1,7 +1,9 @@
 import { create } from "zustand";
 import { api, ApiError } from "../api/client";
 import type { Account, AccountState, Deal, ExecResult, Order, OrderBody, Position } from "../api/types";
-import { money, newRequestId } from "../lib/num";
+import { cashText } from "../lib/currency";
+import { newRequestId } from "../lib/num";
+import { useCurrency } from "./currency";
 import { journal } from "./journal";
 
 interface TradingState {
@@ -30,10 +32,17 @@ const empty = { state: null, positions: [], orders: [], deals: [], dealsLoaded: 
 const base = (login: number) => `/api/v1/accounts/${login}`;
 const why = (e: unknown) => (e instanceof ApiError ? `${e.code}: ${e.message}` : String(e));
 
+/** A profit for the journal, in rupees when the viewer chose that. */
+function profitText(value: string | null): string {
+  const s = useTrading.getState();
+  const { inr } = useCurrency.getState();
+  return cashText(value, s.state?.currency ?? s.accounts.find((a) => a.login === s.login)?.currency, inr) + (inr ? " INR" : "");
+}
+
 const describeDeal = (d: Deal) =>
   `deal #${d.ticket} ${d.entry === "IN" ? "open" : "close"} ${d.side} ${d.volume} ${d.symbol} at ${d.price}` +
   ` (position #${d.position_ticket}${d.reason === "CLIENT" ? "" : `, ${d.reason.replace("_", "-")}`})` +
-  (d.entry === "OUT" ? ` profit ${money(d.profit)}` : "");
+  (d.entry === "OUT" ? ` profit ${profitText(d.profit)}` : "");
 
 /** The request may or may not have reached the engine. */
 const outcomeUnknown = (e: unknown) => e instanceof ApiError && [0, 502, 503, 504].includes(e.status);
@@ -157,7 +166,7 @@ export const useTrading = create<TradingState>((set, get) => {
       return act(`pos:${p.ticket}`, `close #${p.ticket} ${volume ?? p.volume} ${p.symbol}`,
         (login) => idempotent(() => api.post<ExecResult>(`${base(login)}/positions/${p.ticket}/close`,
           { volume, client_request_id: id })),
-        (r) => `closed #${p.ticket} ${r.volume} ${p.symbol} at ${r.price}, profit ${money(r.profit)}`);
+        (r) => `closed #${p.ticket} ${r.volume} ${p.symbol} at ${r.price}, profit ${profitText(r.profit)}`);
     },
 
     modifyPosition(ticket, sl, tp) {

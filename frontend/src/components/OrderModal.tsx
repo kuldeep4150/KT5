@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { OrderCheck, OrderType, Spec } from "../api/types";
-import { D, isNum, money, pips, stepVolume } from "../lib/num";
+import { D, isNum, pips, stepVolume } from "../lib/num";
 import { lotUnits } from "../lib/order";
 import { useJournal } from "../store/journal";
+import { useCash } from "../store/currency";
 import { useMarket } from "../store/market";
 import { usePrefs, type Kind } from "../store/prefs";
 import { useTrading } from "../store/trading";
@@ -60,6 +61,7 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
   const [price, setPrice] = useState("");
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");
+  const cash = useCash();
   const [deviation, setDeviation] = useState(""); // empty = the symbol's own default, applied by the server
   const [tif, setTif] = useState<"GTC" | "DAY">("GTC");
   const pending = kind !== "MARKET";
@@ -183,14 +185,14 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
               <dt className="text-muted">Required</dt>
               <dd className={est && !est.ok ? "text-down" : "font-semibold"}>
                 {!est ? "—" : est.margin === null ? est.message
-                  : `${money(est.margin)} ${state?.currency ?? ""} · 1:${est.leverage}` +
-                    (Number(est.commission) ? ` · fee ${money(est.commission)}` : "") +
+                  : `${cash.text(est.margin)} ${cash.unit} · 1:${est.leverage}` +
+                    (Number(est.commission) ? ` · fee ${cash.text(est.commission)}` : "") +
                     (est.ok ? "" : ` · ${est.error === "NOT_ENOUGH_MONEY" ? "not enough money" : est.message}`)}
               </dd>
             </div>
             <div className="flex gap-2">
               <dt className="text-muted">Available</dt>
-              <dd className="font-semibold text-up">{money(state?.free_margin)} {state?.currency}</dd>
+              <dd className="font-semibold text-up">{cash.text(state?.free_margin)} {cash.unit}</dd>
             </div>
           </dl>
           <div className="flex gap-2">

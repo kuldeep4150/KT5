@@ -2,9 +2,11 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { MainWallet, TransferResult } from "../api/types";
+import { cashText, unit } from "../lib/currency";
 import { D, money, newRequestId, signClass } from "../lib/num";
 import { validAmount } from "../lib/usdt";
 import { movableUsd } from "../lib/wallet";
+import { useCurrency } from "../store/currency";
 import { journal } from "../store/journal";
 import { useTrading } from "../store/trading";
 import { Modal } from "./ui";
@@ -69,6 +71,7 @@ export function Transfer({ balance, onClose, onDone }: { balance: string; onClos
   const accounts = useTrading((s) => s.accounts);
   const current = useTrading((s) => s.login);
   const state = useTrading((s) => s.state);
+  const inr = useCurrency((s) => s.inr);
   const [toAccount, setToAccount] = useState(true);
   const [login, setLogin] = useState(current ?? accounts[0]?.login ?? null);
   const [amount, setAmount] = useState("");
@@ -135,7 +138,7 @@ export function Transfer({ balance, onClose, onDone }: { balance: string; onClos
             <select className="field" value={login ?? ""} onChange={(e) => { setLogin(Number(e.target.value)); setAmount(""); fresh(); }}>
               {accounts.map((a) => (
                 <option key={a.login} value={a.login}>
-                  {a.login} · {a.account_type === "CENT" ? "Cent" : "Standard"} · {money(a.balance)} {a.currency}
+                  {a.login} · {a.account_type === "CENT" ? "Cent" : "Standard"} · {cashText(a.balance, a.currency, inr)} {unit(a.currency, inr)}
                 </option>
               ))}
             </select>
@@ -149,8 +152,8 @@ export function Transfer({ balance, onClose, onDone }: { balance: string; onClos
               <button type="button" className="btn py-0" disabled={D(available).lte(0)} onClick={() => { setAmount(available); fresh(); }}>All</button>
             </div>
           </div>
-          {cent && validAmount(amount) && (
-            <p className="text-muted">{toAccount ? "The account receives" : "The account gives"} <b>{money(D(amount).times(100).toFixed(2))} USC</b> (100 USC = 1 USD).</p>
+          {(cent || inr) && validAmount(amount) && (
+            <p className="text-muted">{toAccount ? "The account receives" : "The account gives"} <b>{money(D(amount).times(100).toFixed(2))} {inr ? "INR" : "USC"}</b> ({inr ? "1 USD = 100 INR" : "100 USC = 1 USD"}).</p>
           )}
           {high && <p className="text-down">That is more than is available.</p>}
           {error && <p role="alert" className="text-down">{error}</p>}

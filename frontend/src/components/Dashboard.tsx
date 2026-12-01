@@ -1,7 +1,8 @@
 /* The start screen: the account at a glance and price cards by market. */
 import type { Spec } from "../api/types";
-import { money, signClass } from "../lib/num";
+import { signClass } from "../lib/num";
 import { dayChange } from "../lib/watch";
+import { useCash } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
@@ -17,6 +18,7 @@ export default function Dashboard() {
   const symbols = useMarket((s) => s.symbols);
   const specs = useMarket((s) => s.specs);
   const state = useTrading((s) => s.state);
+  const cash = useCash();
   const positions = useTrading((s) => s.positions.length);
   const orders = useTrading((s) => s.orders.length);
   const hidden = useWatch((s) => s.dashHidden);
@@ -33,10 +35,10 @@ export default function Dashboard() {
   return (
     <section className="h-full overflow-auto bg-bg" aria-label="Dashboard">
       <Stats label="Account at a glance" items={[
-        ["Balance", `${money(state?.balance)} ${state?.currency ?? ""}`],
-        ["Equity", money(state?.equity)],
-        ["Available margin", money(state?.free_margin)],
-        ["Unrealised P/L", money(state?.floating), signClass(state?.floating)],
+        ["Balance", `${cash.text(state?.balance)} ${cash.unit}`],
+        ["Equity", cash.text(state?.equity)],
+        ["Available margin", cash.text(state?.free_margin)],
+        ["Unrealised P/L", cash.text(state?.floating), signClass(state?.floating)],
         ["Open positions", String(positions)],
         ["Pending orders", String(orders)],
       ]} />
