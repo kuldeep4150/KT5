@@ -35,7 +35,8 @@ export default function Featured({ editing }: { editing: boolean }) {
 
   if (!shown.length) return null;
   return (
-    <div role="group" aria-label="Pinned symbols" className="grid shrink-0 grid-cols-2 gap-1.5 px-2 pt-2">
+    // "topbar" gives the strip the navy of the dashboard bar in both themes
+    <div role="group" aria-label="Pinned symbols" className="topbar grid shrink-0 grid-cols-2 gap-1.5 p-2">
       {shown.map((s, i) => editing ? (
         <label key={i} className="block min-w-0">
           <span className="mb-0.5 block text-[11px] text-muted">📌 Pin {i + 1}</span>
@@ -57,7 +58,7 @@ function Tile({ symbol: s }: { symbol: string }) {
   const tone = !change || change.dir === 0 ? "text-muted" : change.dir > 0 ? "text-up" : "text-down";
   return (
     <button type="button" data-pinned={s} aria-current={selected || undefined}
-      className={`min-w-0 rounded-md border px-2 py-1 text-left hover:bg-raised ${selected ? "border-accent bg-raised" : "border-line"}`}
+      className={`min-w-0 rounded-md border px-2 py-1 text-left hover:bg-raised ${selected ? "border-accent bg-raised" : "border-line bg-white/5"}`}
       onClick={() => useMarket.getState().select(s)} onDoubleClick={() => useUi.getState().openOrder(s)}>
       <span className="flex items-baseline justify-between gap-1">
         <b className="truncate text-[13px]">{s}</b>
