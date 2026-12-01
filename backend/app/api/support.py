@@ -57,8 +57,8 @@ async def _say(s: AsyncSession, thread: SupportThread, sender: SupportSender, bo
     await s.flush()
 
 
-async def _messages(s: AsyncSession, user_id: uuid.UUID) -> list[dict]:
-    rows = (await s.scalars(select(SupportMessage).where(SupportMessage.user_id == user_id)
+async def _messages(s: AsyncSession, user_id: uuid.UUID, after: int = 0) -> list[dict]:
+    rows = (await s.scalars(select(SupportMessage).where(SupportMessage.user_id == user_id, SupportMessage.id > after)
                             .order_by(SupportMessage.id.desc()).limit(SHOWN))).all()
     return [{"id": m.id, "sender": m.sender.value, "body": m.body, "at": m.created_at.isoformat()}
             for m in reversed(rows)]
@@ -72,7 +72,8 @@ async def _view(s: AsyncSession, user_id: uuid.UUID) -> dict:
             SupportMessage.user_id == user_id, SupportMessage.sender == SupportSender.STAFF,
             SupportMessage.id > t.read_id))
     return {"with_staff": bool(t and t.with_staff), "waiting": bool(t and t.waiting), "unread": unread,
-            "messages": await _messages(s, user_id), "questions": list(support_bot.QUESTIONS)}
+            "messages": await _messages(s, user_id, t.cleared_id if t else 0),
+            "questions": list(support_bot.QUESTIONS)}
 
 
 async def _limit(request: Request, user: User) -> None:
@@ -114,6 +115,22 @@ async def ask_for_a_person(request: Request, user: User = Depends(current_user))
         if not thread.with_staff:
             thread.with_staff = thread.waiting = True
             await _say(s, thread, SupportSender.BOT, support_bot.HANDOVER)
+        return await _view(s, user.id)
+
+
+@router.post("/support/clear")
+async def clear(request: Request, user: User = Depends(current_user)) -> dict:
+    """Empty the client's chat window. The team keeps the record; a request still waiting for a
+    reply stays open, so the answer arrives."""
+    await _limit(request, user)
+    async with transaction(request) as s:
+        thread = await s.get(SupportThread, user.id, with_for_update=True)
+        if thread is not None:
+            last = await s.scalar(select(func.max(SupportMessage.id)).where(SupportMessage.user_id == user.id))
+            thread.cleared_id = thread.read_id = last or 0
+            if not thread.waiting:
+                thread.with_staff = False
+            await s.flush()
         return await _view(s, user.id)
 
 

@@ -98,3 +98,31 @@ async def test_messages_are_limited(env, api):  # noqa: F811
     _, _, auth = await _client(env)
     codes = [(await _say(api, auth, "hi")).status_code for _ in range(21)]
     assert codes == [201] * 20 + [429]
+
+
+@pytest.mark.db
+@pytest.mark.skipif(not DSN, reason="KT5_TEST_DATABASE_URL not set")
+async def test_clearing_empties_the_clients_view_but_keeps_the_record(env, api):  # noqa: F811
+    _, staff, _ = await _staff(env, UserRole.ADMIN)
+    _, user, auth = await _client(env)
+    _, _, other = await _client(env)
+    url = f"/api/v1/admin/support/{user.id}"
+    assert (await api.post("/api/v1/support/clear", headers=auth)).json()["messages"] == []  # nothing yet
+    await _say(api, auth, "hi")
+    await _say(api, other, "hi")
+    cleared = (await api.post("/api/v1/support/clear", headers=auth)).json()
+    assert cleared["messages"] == [] and not cleared["with_staff"]
+    assert len((await api.get(url, headers=staff)).json()["messages"]) == 2
+    assert len((await api.get("/api/v1/support", headers=other)).json()["messages"]) == 2
+
+    # a request still waiting stays open, and the team's answer shows up
+    await api.post("/api/v1/support/human", headers=auth)
+    waiting = (await api.post("/api/v1/support/clear", headers=auth)).json()
+    assert waiting["messages"] == [] and waiting["waiting"] and waiting["with_staff"]
+    await api.post(f"{url}/reply", headers=staff, json={"body": "Here we are."})
+    seen = (await api.get("/api/v1/support", headers=auth)).json()
+    assert [m["body"] for m in seen["messages"]] == ["Here we are."] and seen["unread"] == 1
+    # once answered, clearing goes back to the assistant
+    done = (await api.post("/api/v1/support/clear", headers=auth)).json()
+    assert done["unread"] == 0 and not done["with_staff"]
+    assert (await _say(api, auth, "hi")).json()["messages"][-1]["sender"] == "BOT"

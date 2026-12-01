@@ -14,6 +14,7 @@ interface SupportState {
   load(): Promise<void>;
   send(body: string): Promise<boolean>;
   person(): Promise<void>;
+  clear(): Promise<boolean>;
   reset(): void;
 }
 
@@ -64,6 +65,7 @@ export const useSupport = create<SupportState>((set, get) => {
     },
     send: (body) => act(() => api.post<Conversation>("/api/v1/support/messages", { body })),
     person: async () => { await act(() => api.post<Conversation>("/api/v1/support/human")); },
+    clear: () => act(() => api.post<Conversation>("/api/v1/support/clear")),
     reset: () => { version++; set({ open: false, chat: null, error: "", busy: false }); },
   };
 });

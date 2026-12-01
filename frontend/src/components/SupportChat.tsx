@@ -20,8 +20,9 @@ export function ChatButton() {
 
 /** Placed once for a signed-in user: it also watches for the team's replies while closed. */
 export function SupportChat() {
-  const { open, chat, error, busy, load, send, person, reset, setOpen } = useSupport();
+  const { open, chat, error, busy, load, send, person, clear, reset, setOpen } = useSupport();
   const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false); // "clear the chat?"
   const end = useRef<HTMLDivElement>(null);
   const last = chat?.messages[chat.messages.length - 1]?.id;
 
@@ -49,8 +50,19 @@ export function SupportChat() {
           <b className="block text-sm">KT5 Support</b>
           <span className="text-[11px] opacity-90">{chat?.waiting ? "Waiting for our team" : chat?.with_staff ? "Chatting with our team" : "Assistant answers at once"}</span>
         </div>
-        <button className="px-2 text-lg" aria-label="Close chat" onClick={() => setOpen(false)}>✕</button>
+        <button className="rounded p-1.5 hover:bg-white/15 disabled:opacity-40" aria-label="Clear chat" title="Clear chat"
+          aria-expanded={asking} disabled={!chat?.messages.length} onClick={() => setAsking(!asking)}><Icon name="trash" size={18} /></button>
+        <button className="px-2 text-lg" aria-label="Close chat" onClick={() => { setAsking(false); setOpen(false); }}>✕</button>
       </div>
+
+      {asking && !!chat?.messages.length && (
+        <div role="alertdialog" aria-label="Clear chat" className="flex flex-wrap items-center gap-2 border-b border-line bg-raised px-3 py-2">
+          <span className="min-w-0 flex-1">Clear this chat? {chat.waiting ? "Your question stays with our team and their reply will still appear." : "Our team keeps a record."}</span>
+          <button className="btn" onClick={() => setAsking(false)}>Cancel</button>
+          <button className="rounded bg-sell px-3 py-1 font-semibold text-white disabled:opacity-40" disabled={busy}
+            onClick={() => void clear().then((ok) => ok && setAsking(false))}>Clear chat</button>
+        </div>
+      )}
 
       <div className="min-h-0 flex-1 space-y-3 overflow-auto bg-bg p-3 text-[13px]" role="log" aria-live="polite">
         <Bubble who="KT5 Assistant" mine={false}>Hello! Ask me about deposits, your wallet, withdrawals, accounts or trading. Never share your password or codes.</Bubble>
