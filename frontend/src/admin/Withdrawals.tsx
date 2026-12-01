@@ -31,11 +31,11 @@ export default function Withdrawals({ writer }: { writer: boolean }) {
       <ErrorText text={list.error} />
       {result && <p role="status" className="p-1 text-up">{result}</p>}
       <Table label="Withdrawals" empty={list.data?.length === 0}
-        head={["#", "Asked (UTC)", "Client", "Account", "Network", "Pay", "To address", waiting ? "" : state === "PAID" ? "Payment" : "Reason"]}>
+        head={["#", "Asked (UTC)", "Client", "Wallet ID", "Network", "Pay", "To address", waiting ? "" : state === "PAID" ? "Payment" : "Reason"]}>
         {list.data?.map((w) => (
           <tr key={w.id}>
             <td className="td">{w.id}</td><td className="td">{when(w.created_at)}</td>
-            <td className="td">{w.email}</td><td className="td">{w.login} {w.currency}</td>
+            <td className="td">{w.email}</td><td className="td">{w.wallet ?? "—"}{w.login !== null && <span className="text-muted"> (from account {w.login})</span>}</td>
             <td className="td">{w.network}</td><td className="td font-semibold">{money(w.amount)} USDT</td>
             <td className="td select-all font-mono">{w.address}</td>
             <td className="td">
@@ -74,7 +74,7 @@ function Review({ w, pay, onClose, onDone }: { w: AdminWithdrawal; pay: boolean;
     try {
       await api.post(`/api/v1/admin/withdrawals/${w.id}/${pay ? "paid" : "reject"}`,
         pay ? { tx_hash: tx.trim(), comment: comment.trim() } : { comment: comment.trim() });
-      onDone(pay ? `Withdrawal ${w.id} recorded as paid` : `Withdrawal ${w.id} rejected; the money is back in account ${w.login}`);
+      onDone(pay ? `Withdrawal ${w.id} recorded as paid` : `Withdrawal ${w.id} rejected; the money is back in ${w.login === null ? "the main wallet" : `account ${w.login}`}`);
     } catch (e) {
       setError(e instanceof ApiError && outcomeUnknown(e.status) ? MONEY_UNKNOWN : why(e));
     } finally {
@@ -86,7 +86,7 @@ function Review({ w, pay, onClose, onDone }: { w: AdminWithdrawal; pay: boolean;
     <Modal title={`${pay ? "Pay" : "Reject"} withdrawal ${w.id}`} onClose={onClose} width="max-w-lg">
       <div className="space-y-3">
         <ul className="space-y-1">
-          <li>Client {w.email}, account {w.login} ({w.currency})</li>
+          <li>Client {w.email}, {w.login === null ? `main wallet ${w.wallet}` : `account ${w.login}`}</li>
           <li>Amount: <b>{money(w.amount)} USDT</b> on {NETWORKS[w.network]}</li>
           <li className="break-all">To: <code className="select-all">{w.address}</code></li>
         </ul>
@@ -99,7 +99,7 @@ function Review({ w, pay, onClose, onDone }: { w: AdminWithdrawal; pay: boolean;
             {problem && <p className="text-down">{problem}</p>}
           </>
         ) : (
-          <p>The amount goes back into the account. Reject only if you have <b>not</b> sent the money.</p>
+          <p>The amount goes back where it was taken from. Reject only if you have <b>not</b> sent the money.</p>
         )}
         <label className="block"><span className="mb-1 block text-muted">{pay ? "Comment (audit log)" : "Reason (the client sees it)"}</span>
           <input className="field" maxLength={180} value={comment} onChange={(e) => setComment(e.target.value)} />

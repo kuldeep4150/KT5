@@ -34,11 +34,11 @@ export default function Deposits({ writer, role }: { writer: boolean; role: stri
         <ErrorText text={list.error} />
         {result && <p role="status" className="p-1 text-up">{result}</p>}
         <Table label="Deposits" empty={list.data?.length === 0}
-          head={["#", "Reported (UTC)", "Client", "Account", "Network", "Says sent", waiting ? "Check" : "Added", "Transaction", waiting ? "" : "Reason"]}>
+          head={["#", "Reported (UTC)", "Client", "Wallet ID", "Network", "Says sent", waiting ? "Check" : "Added", "Transaction", waiting ? "" : "Reason"]}>
           {list.data?.map((d) => (
             <tr key={d.id}>
               <td className="td">{d.id}</td><td className="td">{when(d.created_at)}</td>
-              <td className="td">{d.email}</td><td className="td">{d.login} {d.currency}</td>
+              <td className="td">{d.email}</td><td className="td">{d.wallet ?? "—"}</td>
               <td className="td">{d.network}</td><td className="td">{money(d.amount)} USDT</td>
               <td className="td">{waiting ? (d.address_is_current ? "" : <b className="text-warn">Different address</b>) : d.credited === null ? "—" : `${money(d.credited)} USD`}</td>
               <td className="td"><a className="text-accent underline" href={explorerUrl(d.network, d.tx_hash)} target="_blank" rel="noreferrer">{shortId(d.tx_hash)}</a></td>
@@ -78,7 +78,7 @@ function Review({ d, approve, onClose, onDone }: { d: AdminDeposit; approve: boo
     try {
       await api.post(`/api/v1/admin/deposits/${d.id}/${approve ? "approve" : "reject"}`,
         approve ? { amount, comment: comment.trim() } : { comment: comment.trim() });
-      onDone(approve ? `Deposit ${d.id}: ${money(amount)} USD added to account ${d.login}` : `Deposit ${d.id} rejected`);
+      onDone(approve ? `Deposit ${d.id}: ${money(amount)} USD added to ${d.email}'s main wallet` : `Deposit ${d.id} rejected`);
     } catch (e) {
       setError(e instanceof ApiError && outcomeUnknown(e.status) ? MONEY_UNKNOWN : why(e));
     } finally {
@@ -90,7 +90,7 @@ function Review({ d, approve, onClose, onDone }: { d: AdminDeposit; approve: boo
     <Modal title={`${approve ? "Approve" : "Reject"} deposit ${d.id}`} onClose={onClose} width="max-w-lg">
       <div className="space-y-3">
         <ul className="space-y-1">
-          <li>Client {d.email}, account {d.login} ({d.currency})</li>
+          <li>Client {d.email}, main wallet {d.wallet ?? "(new)"}</li>
           <li>Says: <b>{money(d.amount)} USDT</b> on {NETWORKS[d.network]}</li>
           <li className="break-all">To address: <code>{d.address}</code></li>
           <li className="break-all"><a className="text-accent underline" href={explorerUrl(d.network, d.tx_hash)} target="_blank" rel="noreferrer">Open the transaction on the block explorer</a></li>

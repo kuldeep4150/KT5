@@ -6,6 +6,7 @@ import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
 import { useWatch } from "../store/watch";
+import { Icon } from "./Icon";
 import { Stats } from "./ui";
 
 const GROUPS: [string, string][] = [
@@ -18,11 +19,14 @@ export default function Dashboard() {
   const state = useTrading((s) => s.state);
   const positions = useTrading((s) => s.positions.length);
   const orders = useTrading((s) => s.orders.length);
+  const hidden = useWatch((s) => s.dashHidden);
+  const { setDashboard, resetDashboard } = useWatch.getState();
+  const removed = symbols.filter((s) => hidden.includes(s));
   const known = new Set(GROUPS.map(([k]) => k));
   const sections = [...GROUPS, ["", "Other markets"] as [string, string]]
     .map(([key, title]) => ({
       title,
-      list: symbols.filter((s) => { const c = specs[s]?.asset_class ?? ""; return key ? c === key : !known.has(c); }),
+      list: symbols.filter((s) => { const c = specs[s]?.asset_class ?? ""; return !hidden.includes(s) && (key ? c === key : !known.has(c)); }),
     }))
     .filter((g) => g.list.length);
 
@@ -36,6 +40,14 @@ export default function Dashboard() {
         ["Open positions", String(positions)],
         ["Pending orders", String(orders)],
       ]} />
+      <div className="flex flex-wrap items-center justify-end gap-2 px-3">
+        <select className="field w-72 max-w-full" aria-label="Add symbol to the dashboard" value="" disabled={!removed.length}
+          onChange={(e) => { if (e.target.value) setDashboard(e.target.value, true); }}>
+          <option value="">{removed.length ? "+ Add symbol…" : "All symbols are shown"}</option>
+          {removed.map((s) => <option key={s} value={s}>{s} — {specs[s]?.description}</option>)}
+        </select>
+        {removed.length > 0 && <button className="btn" onClick={resetDashboard}>Show all</button>}
+      </div>
       {sections.map((g) => (
         <div key={g.title} className="px-3 pb-3">
           <h2 className="py-2 text-sm font-semibold">{g.title}</h2>
@@ -45,6 +57,7 @@ export default function Dashboard() {
         </div>
       ))}
       {!symbols.length && <p className="p-4 text-center text-muted">Loading markets…</p>}
+      {symbols.length > 0 && !sections.length && <p className="p-4 text-center text-muted">No symbols here. Add one with “+ Add symbol”.</p>}
     </section>
   );
 }
@@ -66,7 +79,11 @@ function Card({ spec }: { spec: Spec }) {
           <button className="text-sm font-semibold hover:text-accent" onClick={show}>{s}</button>
           <div className="truncate text-[11px] text-muted">{spec.description}</div>
         </div>
-        {q && q.st !== "OK" && <span className="rounded bg-warn/20 px-1 text-[10px] text-warn">{q.st}</span>}
+        <span className="flex shrink-0 items-center gap-1">
+          {q && q.st !== "OK" && <span className="rounded bg-warn/20 px-1 text-[10px] text-warn">{q.st}</span>}
+          <button className="rounded p-1 text-sell hover:bg-sell/10" aria-label={`Delete ${s} from the dashboard`} title="Delete from the dashboard"
+            onClick={() => useWatch.getState().setDashboard(s, false)}><Icon name="trash" size={15} /></button>
+        </span>
       </div>
       <div className="mt-2 flex items-baseline justify-between gap-2">
         <span className={`text-lg font-semibold ${q?.st === "OK" ? "" : "text-muted"}`}>{q?.b ?? "—"}</span>
@@ -78,7 +95,9 @@ function Card({ spec }: { spec: Spec }) {
           aria-label={`Buy ${s} from dashboard`} onClick={() => order("BUY")}>Buy</button>
         <button className="rounded bg-sell py-1 font-semibold text-white disabled:opacity-40" disabled={login === null}
           aria-label={`Sell ${s} from dashboard`} onClick={() => order("SELL")}>Sell</button>
-        <button className="btn" aria-label={`Open ${s} chart`} onClick={show}>Chart</button>
+        <button className="btn flex items-center justify-center text-accent" aria-label={`Open ${s} chart`} title="Chart" onClick={show}>
+          <Icon name="trend" size={18} />
+        </button>
       </div>
     </li>
   );

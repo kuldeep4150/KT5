@@ -20,9 +20,8 @@ class WithdrawalRequest(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
-    account_login: Mapped[int] = mapped_column(
-        ForeignKey("trading_accounts.login", ondelete="RESTRICT"), nullable=False
-    )
+    # empty since withdrawals leave from the main wallet; older requests were taken from an account
+    account_login: Mapped[int | None] = mapped_column(ForeignKey("trading_accounts.login", ondelete="RESTRICT"))
     request_id: Mapped[str] = mapped_column(String(64), nullable=False)  # the client's: a retry asks only once
     network: Mapped[CryptoNetwork] = mapped_column(enum_col(CryptoNetwork), nullable=False)
     address: Mapped[str] = mapped_column(String(64), nullable=False)  # where the client wants to be paid

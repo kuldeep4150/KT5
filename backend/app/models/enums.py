@@ -172,6 +172,8 @@ class LedgerPurpose(StrEnum):
     # per trading account
     CLIENT_BALANCE = "CLIENT_BALANCE"  # LIABILITY: money owed to client
     CLIENT_CREDIT = "CLIENT_CREDIT"  # LIABILITY: bonus/credit (not withdrawable)
+    # per user: the main wallet (USD). Deposits arrive here and withdrawals leave from here
+    CLIENT_WALLET = "CLIENT_WALLET"  # LIABILITY
     # house (one per currency)
     HOUSE_CASH = "HOUSE_CASH"  # ASSET: client money received
     HOUSE_CREDIT_FACILITY = "HOUSE_CREDIT_FACILITY"  # EXPENSE: credit granted

@@ -29,6 +29,7 @@ from app.api.deposits import router as deposits_router
 from app.api.market import MarketServices, make_authorizer
 from app.api.market import router as market_router
 from app.api.trading import router as trading_router
+from app.api.wallet import router as wallet_router
 from app.api.withdrawals import router as withdrawals_router
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
@@ -152,7 +153,7 @@ def create_app(market: MarketServices | None = None, *, sessionmaker: async_sess
     for r in (auth_router, accounts_router, trading_router, admin_router, admin_ops_router, admin_config_router,
               admin_system_router, admin_risk_router, admin_ledger_router, alerts_router,
               deposits_router, withdrawals_router,
-              charts_router, market_router):
+              wallet_router, charts_router, market_router):
         app.include_router(r)
 
     @app.get("/health", tags=["system"])

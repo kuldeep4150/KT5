@@ -79,6 +79,10 @@ export function cleanLists(value: unknown): Lists {
   return [0, 1, 2].map((i) => strings(v[i]));
 }
 
+export function cleanSymbols(value: unknown): string[] {
+  return strings(value);
+}
+
 export function cleanMain(value: unknown): Main {
   const v = (value ?? {}) as { hidden?: unknown; order?: unknown };
   return { hidden: strings(v.hidden), order: strings(v.order) };

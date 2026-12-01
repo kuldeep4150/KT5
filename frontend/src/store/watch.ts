@@ -1,22 +1,23 @@
 import { create } from "zustand";
 import { api } from "../api/client";
 import type { Bar } from "../api/types";
-import { add, cleanLists, cleanMain, move, previousClose, remove, type Lists, type Main, type Watchlists } from "../lib/watch";
+import { add, cleanLists, cleanMain, cleanSymbols, move, previousClose, remove, type Lists, type Main, type Watchlists } from "../lib/watch";
 
 const KEY = "kt5.watchlists"; // kept in this browser only
 
-function stored(): Watchlists & { active: number } {
+function stored(): Watchlists & { active: number; dashHidden: string[] } {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return { main: cleanMain(v?.main), lists: cleanLists(v?.lists), active: [0, 1, 2, 3].includes(v?.active) ? v.active : 0 };
+    return { main: cleanMain(v?.main), lists: cleanLists(v?.lists), active: [0, 1, 2, 3].includes(v?.active) ? v.active : 0,
+      dashHidden: cleanSymbols(v?.dashHidden) };
   } catch {
-    return { main: cleanMain(null), lists: cleanLists(null), active: 0 };
+    return { main: cleanMain(null), lists: cleanLists(null), active: 0, dashHidden: [] };
   }
 }
 
-function save(main: Main, lists: Lists, active: number) {
+function save({ main, lists, active, dashHidden }: Watchlists & { active: number; dashHidden: string[] }) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ main, lists, active }));
+    localStorage.setItem(KEY, JSON.stringify({ main, lists, active, dashHidden }));
   } catch {
     /* not remembered */
   }
@@ -27,6 +28,9 @@ interface WatchState {
   lists: Lists;
   active: number; // 0 = the first list, 1-3 = personal lists
   closes: Record<string, string | null>; // previous day's close per symbol
+  dashHidden: string[]; // symbols the user removed from the Dashboard (new symbols appear by themselves)
+  setDashboard(symbol: string, shown: boolean): void;
+  resetDashboard(): void;
   show(active: number): void;
   add(list: number, symbol: string): void;
   remove(list: number, symbol: string): void;
@@ -40,14 +44,14 @@ export const useWatch = create<WatchState>((set, get) => {
   const apply = (change: (w: Watchlists) => Watchlists) => {
     const { main, lists } = change({ main: get().main, lists: get().lists });
     set({ main, lists });
-    save(main, lists, get().active);
+    save(get());
   };
   return {
     ...stored(),
     closes: {},
     show(active) {
       set({ active });
-      save(get().main, get().lists, active);
+      save(get());
     },
     add: (list, symbol) => apply((w) => add(w, list, symbol)),
     remove: (list, symbol) => apply((w) => remove(w, list, symbol)),
@@ -55,6 +59,15 @@ export const useWatch = create<WatchState>((set, get) => {
       apply((w) => (list > 0 && w.lists[list - 1].includes(symbol) ? remove(w, list, symbol) : add(w, list, symbol))),
     move: (tradable, list, symbol, by) => apply((w) => move(tradable, w, list, symbol, by)),
     restore: () => apply((w) => ({ ...w, main: cleanMain(null) })),
+    setDashboard(symbol, shown) {
+      const rest = get().dashHidden.filter((s) => s !== symbol);
+      set({ dashHidden: shown ? rest : [...rest, symbol] });
+      save(get());
+    },
+    resetDashboard() {
+      set({ dashHidden: [] });
+      save(get());
+    },
     async loadCloses(symbols) {
       // one at a time: this is background decoration and must not compete with trading requests
       for (const s of symbols) {

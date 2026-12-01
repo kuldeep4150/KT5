@@ -5,17 +5,13 @@ import type { MyWithdrawal } from "../api/types";
 import { D, money, newRequestId } from "../lib/num";
 import { explorerUrl, NETWORKS, shortId, validAmount, type Network } from "../lib/usdt";
 import { useSession } from "../store/me";
-import { useTrading } from "../store/trading";
 import { Modal } from "./ui";
 
 const why = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 const time = (iso: string) => new Date(iso).toISOString().slice(0, 16).replace("T", " ");
 const MINIMUM = 10;
 
-export function Withdraw({ onClose, onSent }: { onClose(): void; onSent(): void }) {
-  const login = useTrading((s) => s.login);
-  const state = useTrading((s) => s.state);
-  const cent = useTrading((s) => s.accounts.find((a) => a.login === s.login)?.account_type === "CENT");
+export function Withdraw({ balance, onClose, onSent }: { balance: string; onClose(): void; onSent(): void }) {
   const twoStep = useSession((s) => !!s.me?.mfa_enabled);
   const [network, setNetwork] = useState<Network>("TRC20");
   const [address, setAddress] = useState("");
@@ -30,15 +26,9 @@ export function Withdraw({ onClose, onSent }: { onClose(): void; onSent(): void 
   const [requestId, setRequestId] = useState(newRequestId);
   const change = (set: (v: string) => void) => (v: string) => { set(v); setRequestId(newRequestId()); setError(""); };
 
-  // free money in USDT: never credit, never margin in use (the server decides finally)
-  let free: string | null = null;
-  if (state) {
-    const own = D(state.free_margin).lt(state.balance) ? D(state.free_margin) : D(state.balance);
-    free = (own.lt(0) ? D(0) : cent ? own.div(100) : own).toFixed(2, 1);
-  }
   const low = validAmount(amount) && Number(amount) < MINIMUM;
-  const high = free !== null && validAmount(amount) && D(amount).gt(free);
-  const valid = login !== null && address.length >= 34 && validAmount(amount) && !low && !high && !!password
+  const high = validAmount(amount) && D(amount).gt(balance);
+  const valid = address.length >= 34 && validAmount(amount) && !low && !high && !!password
     && (!twoStep || code.trim().length >= 6) && checked;
 
   const send = async (e: React.FormEvent) => {
@@ -47,7 +37,7 @@ export function Withdraw({ onClose, onSent }: { onClose(): void; onSent(): void 
     setBusy(true);
     setError("");
     try {
-      await api.post(`/api/v1/accounts/${login}/withdrawals`,
+      await api.post("/api/v1/withdrawals",
         { network, address, amount, password, code: twoStep ? code.trim() : undefined, request_id: requestId });
       setDone(true);
       onSent();
@@ -60,11 +50,11 @@ export function Withdraw({ onClose, onSent }: { onClose(): void; onSent(): void 
   };
 
   return (
-    <Modal title={`Withdraw in USDT — account ${login ?? ""}`} onClose={onClose} width="max-w-lg">
+    <Modal title="Withdraw in USDT — main wallet" onClose={onClose} width="max-w-lg">
       {done ? (
         <div className="space-y-3">
           <p className="text-up">Your withdrawal request is waiting to be paid.</p>
-          <p>The amount has left your account balance. If the request is rejected, it comes back. Follow it under <b>My withdrawals</b>.</p>
+          <p>The amount has left your main wallet. If the request is rejected, it comes back. Follow it under <b>My withdrawals</b>.</p>
           <button className="btn-primary w-full py-2" onClick={onClose}>Close</button>
         </div>
       ) : (
@@ -82,12 +72,19 @@ export function Withdraw({ onClose, onSent }: { onClose(): void; onSent(): void 
             <input className="field font-mono" value={address} maxLength={64} spellCheck={false} autoComplete="off"
               onChange={(e) => { change(setAddress)(e.target.value.trim()); setChecked(false); }} />
           </label>
-          <label className="block"><span className="mb-1 block text-muted">Amount (USDT)</span>
-            <input className="field" inputMode="decimal" value={amount} onChange={(e) => change(setAmount)(e.target.value.trim())} />
-          </label>
-          <p className="text-muted">Available: <b>{free === null ? "—" : money(free)} USDT</b> · minimum {MINIMUM} USDT{cent ? " · 100 USC = 1 USDT" : ""}</p>
+          {/* not a <label>: a click on a label would press the MAX button */}
+          <div>
+            <span className="mb-1 block text-muted">Amount (USDT)</span>
+            <span className="flex">
+              <input className="field rounded-r-none" inputMode="decimal" aria-label="Amount (USDT)" value={amount}
+                onChange={(e) => change(setAmount)(e.target.value.trim())} />
+              <button type="button" className="btn shrink-0 rounded-l-none font-semibold text-accent" disabled={D(balance).lte(0)}
+                title="Use the whole main wallet balance" onClick={() => change(setAmount)(balance)}>MAX</button>
+            </span>
+          </div>
+          <p className="text-muted">In your main wallet: <b>{money(balance)} USDT</b> · minimum {MINIMUM} USDT. Money on a trading account must be transferred to the wallet first.</p>
           {low && <p className="text-down">The minimum is {MINIMUM} USDT.</p>}
-          {high && <p className="text-down">That is more than is available.</p>}
+          {high && <p className="text-down">That is more than your main wallet holds.</p>}
           <label className="block"><span className="mb-1 block text-muted">Your password</span>
             <input className="field" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
@@ -128,12 +125,12 @@ export function MyWithdrawals({ version }: { version: number }) {
   return (
     <div className="h-full overflow-auto">
       <table className="w-full border-collapse" aria-label="My withdrawals">
-        <thead><tr>{["Time (UTC)", "Account", "Network", "Amount (USDT)", "Status", "To address", "Payment", "Note"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+        <thead><tr>{["Time (UTC)", "From", "Network", "Amount (USDT)", "Status", "To address", "Payment", "Note"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
         <tbody>
           {rows?.map((w) => (
             <tr key={w.id} className="border-b border-line/50">
               <td className="td text-muted">{time(w.created_at)}</td>
-              <td className="td">{w.login}</td>
+              <td className="td">{w.login ?? "Main wallet"}</td>
               <td className="td">{w.network}</td>
               <td className="td">{money(w.amount)}</td>
               <td className={`td font-semibold ${TONE[w.status]}`}>{LABEL[w.status]}</td>

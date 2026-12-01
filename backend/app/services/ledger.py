@@ -200,9 +200,18 @@ async def withdraw(s: AsyncSession, *, login: int, amount_usd: Decimal | str, id
                                login=login, legs=legs)
     if replay is not None:  # true replay: don't re-check funds against the post-withdrawal balance
         return await _done(s, acct, replay, False)
+    await ensure_free(s, acct, amount, state)
+    entry, created = await post(s, entry_type=JournalEntryType.WITHDRAWAL, legs=legs, login=login,
+                                idempotency_key=idempotency_key, reference=reference, created_by=created_by,
+                                description=description)
+    return await _done(s, acct, entry, created)
+
+
+async def ensure_free(s: AsyncSession, acct: TradingAccount, amount: Decimal, state: StateFn) -> None:
+    """May `amount` (account currency) leave this LOCKED account? Only real, unused money."""
     if amount > acct.balance:  # credit (bonus) is never withdrawable
         raise ApiError(409, "INSUFFICIENT_FUNDS", "amount exceeds the account balance")
-    if await _open_positions(s, login):
+    if await _open_positions(s, acct.login):
         st = await state(acct)
         if not st.complete:
             raise ApiError(409, "PRICE_UNAVAILABLE", f"can't value open positions: {', '.join(st.unpriced)}")
@@ -211,11 +220,7 @@ async def withdraw(s: AsyncSession, *, login: int, amount_usd: Decimal | str, id
         group = await s.get(AccountGroup, acct.group_id)
         if group is not None and st.margin > 0 and \
                 (st.equity - amount) / st.margin * 100 < group.margin_call_level:
-            raise ApiError(409, "MARGIN_CALL_RISK", "withdrawal would put the account into margin call")
-    entry, created = await post(s, entry_type=JournalEntryType.WITHDRAWAL, legs=legs, login=login,
-                                idempotency_key=idempotency_key, reference=reference, created_by=created_by,
-                                description=description)
-    return await _done(s, acct, entry, created)
+            raise ApiError(409, "MARGIN_CALL_RISK", "this would put the account into margin call")
 
 
 async def credit_in(s: AsyncSession, *, login: int, amount: Decimal | str, idempotency_key: str,

@@ -4,15 +4,12 @@ import { api, ApiError } from "../api/client";
 import type { MyDeposit, WalletInfo } from "../api/types";
 import { money } from "../lib/num";
 import { explorerUrl, NETWORKS, shortId, txProblem, validAmount, type Network } from "../lib/usdt";
-import { useTrading } from "../store/trading";
 import { Modal } from "./ui";
 
 const why = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 const time = (iso: string) => new Date(iso).toISOString().slice(0, 16).replace("T", " ");
 
 export function AddFunds({ onClose, onSent }: { onClose(): void; onSent(): void }) {
-  const login = useTrading((s) => s.login);
-  const cent = useTrading((s) => s.accounts.find((a) => a.login === s.login)?.account_type === "CENT");
   const [wallets, setWallets] = useState<WalletInfo[] | null>(null);
   const [chosen, setChosen] = useState<Network>("TRC20");
   const [amount, setAmount] = useState("");
@@ -34,7 +31,7 @@ export function AddFunds({ onClose, onSent }: { onClose(): void; onSent(): void 
   const w = wallets?.find((x) => x.network === chosen);
   const problem = w ? txProblem(w.network, tx) : "";
   const low = w && validAmount(amount) && Number(amount) < Number(w.min_amount);
-  const valid = !!w && login !== null && validAmount(amount) && !low && !!tx.trim() && !problem;
+  const valid = !!w && validAmount(amount) && !low && !!tx.trim() && !problem;
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +39,7 @@ export function AddFunds({ onClose, onSent }: { onClose(): void; onSent(): void 
     setBusy(true);
     setError("");
     try {
-      await api.post(`/api/v1/accounts/${login}/deposits`,
+      await api.post("/api/v1/deposits",
         { network: w.network, address: w.address, amount, tx_hash: tx.trim() });
       setDone(true);
       onSent();
@@ -63,11 +60,11 @@ export function AddFunds({ onClose, onSent }: { onClose(): void; onSent(): void 
   };
 
   return (
-    <Modal title={`Add funds in USDT — account ${login ?? ""}`} onClose={onClose} width="max-w-lg">
+    <Modal title="Add funds in USDT — main wallet" onClose={onClose} width="max-w-lg">
       {done ? (
         <div className="space-y-3">
           <p className="text-up">Your deposit is waiting to be checked.</p>
-          <p>Funds appear in your account after our team confirms the transaction on the blockchain. You can follow it under <b>My deposits</b>.</p>
+          <p>Funds appear in your main wallet after our team confirms the transaction on the blockchain. You can follow it under <b>My deposits</b>.</p>
           <button className="btn-primary w-full py-2" onClick={onClose}>Close</button>
         </div>
       ) : !wallets ? (
@@ -113,7 +110,7 @@ export function AddFunds({ onClose, onSent }: { onClose(): void; onSent(): void 
                 <input className="field font-mono" value={tx} maxLength={70} spellCheck={false} autoComplete="off" onChange={(e) => setTx(e.target.value.trim())} />
               </label>
               {problem && <p className="text-down">{problem}</p>}
-              <p className="text-muted">1 USDT is added as 1 USD{cent ? " (100 USC on this Cent account)" : ""}.</p>
+              <p className="text-muted">1 USDT is added to your main wallet as 1 USD. Then use Transfer to move it to a trading account.</p>
               {error && <p role="alert" className="text-down">{error}</p>}
               <button className="btn-primary w-full py-2" disabled={!valid || busy}>{busy ? "Sending…" : "I have sent it"}</button>
             </>
@@ -145,12 +142,12 @@ export function MyDeposits({ version }: { version: number }) {
   return (
     <div className="h-full overflow-auto">
       <table className="w-full border-collapse" aria-label="My deposits">
-        <thead><tr>{["Time (UTC)", "Account", "Network", "Sent (USDT)", "Added (USD)", "Status", "Transaction", "Note"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+        <thead><tr>{["Time (UTC)", "To", "Network", "Sent (USDT)", "Added (USD)", "Status", "Transaction", "Note"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
         <tbody>
           {rows?.map((d) => (
             <tr key={d.id} className="border-b border-line/50">
               <td className="td text-muted">{time(d.created_at)}</td>
-              <td className="td">{d.login}</td>
+              <td className="td">{d.login ?? "Main wallet"}</td>
               <td className="td">{d.network}</td>
               <td className="td">{money(d.amount)}</td>
               <td className="td">{d.credited === null ? "—" : money(d.credited)}</td>

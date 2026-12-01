@@ -4,6 +4,7 @@ import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
 import { useWatch } from "../store/watch";
+import { Icon } from "./Icon";
 
 const flash = (d: number) => (d > 0 ? "flash-up" : d < 0 ? "flash-down" : "");
 const tone = (d: number) => (d > 0 ? "text-up" : d < 0 ? "text-down" : "text-ink");
@@ -118,7 +119,8 @@ function Actions({ symbol: s }: { symbol: string }) {
         aria-label={`Buy ${s}`} onClick={() => open("BUY")}>Buy</button>
       <button className="rounded bg-sell px-3 py-0.5 font-semibold text-white disabled:opacity-40" disabled={login === null}
         aria-label={`Sell ${s}`} onClick={() => open("SELL")}>Sell</button>
-      <button className="btn py-0" aria-label={`${s} chart`} onClick={() => { useMarket.getState().select(s); useUi.getState().setPage("trade"); }}>Chart</button>
+      <button className="btn flex items-center px-2 py-0.5 text-accent" aria-label={`${s} chart`} title="Chart"
+        onClick={() => { useMarket.getState().select(s); useUi.getState().setPage("trade"); }}><Icon name="trend" size={16} /></button>
       <span className="ml-auto flex items-center gap-1">
         <button className="btn px-1.5 py-0" aria-label={`Price alert for ${s}`} title="Price alert"
           onClick={() => useUi.getState().openAlert(s)}>🔔</button>
@@ -129,8 +131,8 @@ function Actions({ symbol: s }: { symbol: string }) {
         <button className="btn px-1.5 py-0" aria-label={`Add ${s} to a list`} aria-expanded={choosing} title="Add to a list"
           onClick={() => setChoosing(!choosing)}>{lists.some((l) => l.includes(s)) ? "★" : "☆"}</button>
         {(active === 0 || lists[active - 1].includes(s)) && (
-          <button className="btn px-1.5 py-0" aria-label={`Delete ${s} from ${LISTS[active]}`} title="Delete from this list"
-            onClick={() => remove(active, s)}>✕</button>
+          <button className="rounded p-1 text-sell hover:bg-sell/10" aria-label={`Delete ${s} from ${LISTS[active]}`} title="Delete from this list"
+            onClick={() => remove(active, s)}><Icon name="trash" size={16} /></button>
         )}
       </span>
     </>
@@ -145,8 +147,8 @@ function Arrange({ symbol: s, first, last }: { symbol: string; first: boolean; l
     <>
       <button className="btn px-3 py-0" aria-label={`Move ${s} up`} disabled={first} onClick={() => move(tradable, active, s, -1)}>▲</button>
       <button className="btn px-3 py-0" aria-label={`Move ${s} down`} disabled={last} onClick={() => move(tradable, active, s, 1)}>▼</button>
-      <button className="btn ml-auto py-0 text-down" aria-label={`Delete ${s} from ${LISTS[active]}`}
-        onClick={() => remove(active, s)}>✕ Delete</button>
+      <button className="ml-auto rounded p-1 text-sell hover:bg-sell/10" aria-label={`Delete ${s} from ${LISTS[active]}`} title="Delete from this list"
+        onClick={() => remove(active, s)}><Icon name="trash" size={18} /></button>
     </>
   );
 }

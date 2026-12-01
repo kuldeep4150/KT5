@@ -48,6 +48,7 @@ class LedgerAccount(CreatedAtMixin, Base):
     trading_account_login: Mapped[int | None] = mapped_column(
         ForeignKey("trading_accounts.login", ondelete="RESTRICT")
     )
+    wallet_number: Mapped[int | None] = mapped_column(ForeignKey("wallets.number", ondelete="RESTRICT"))
     # No stored balance here on purpose: house accounts are touched by every
     # trade, and a running total would serialise the whole platform on one row.
     # Balances come from view v_ledger_account_balances (normal-side sign:
@@ -58,6 +59,9 @@ class LedgerAccount(CreatedAtMixin, Base):
             "(purpose IN ('CLIENT_BALANCE','CLIENT_CREDIT')) = (trading_account_login IS NOT NULL)",
             name="client_accounts_linked",
         ),
+        CheckConstraint("(purpose = 'CLIENT_WALLET') = (wallet_number IS NOT NULL)", name="wallet_linked"),
+        Index("uq_ledger_accounts_wallet", "wallet_number", unique=True,
+              postgresql_where=text("wallet_number IS NOT NULL")),
         # one CLIENT_BALANCE and one CLIENT_CREDIT ledger per trading account
         Index(
             "uq_ledger_accounts_client_purpose",
@@ -72,7 +76,7 @@ class LedgerAccount(CreatedAtMixin, Base):
             "purpose",
             "currency",
             unique=True,
-            postgresql_where=text("trading_account_login IS NULL"),
+            postgresql_where=text("trading_account_login IS NULL AND wallet_number IS NULL"),
         ),
     )
 

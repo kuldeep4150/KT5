@@ -31,6 +31,7 @@ from app.models import RefreshToken, User
 from app.models.enums import ActorType, KycStatus, UserRole, UserStatus
 from app.services import mfa
 from app.services.audit import audit
+from app.services.wallet import ensure_wallet
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +64,7 @@ async def register(s: AsyncSession, *, email: str, password: str, full_name: str
     except IntegrityError:  # concurrent registration with the same email
         raise ApiError(409, "EMAIL_TAKEN", "an account with this email already exists") from None
     await s.refresh(user)  # load server defaults (created_at) before the session closes
+    await ensure_wallet(s, user.id)  # every user has a main wallet from the start
     audit(s, actor_type=ActorType.USER, actor_user_id=user.id, action="user.register",
           entity_type="user", entity_id=str(user.id), after={"email": email}, ip=ip)
     return user

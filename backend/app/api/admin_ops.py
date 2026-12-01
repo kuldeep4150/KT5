@@ -29,7 +29,14 @@ from app.models import (
     TradingAccount,
     User,
 )
-from app.models.enums import AccountStatus, ActorType, LedgerPurpose, PositionStatus, TradeReason
+from app.models.enums import (
+    AccountStatus,
+    ActorType,
+    JournalEntryType,
+    LedgerPurpose,
+    PositionStatus,
+    TradeReason,
+)
 from app.services import ledger
 from app.services.account_state import compute
 from app.services.audit import audit
@@ -166,7 +173,8 @@ async def account_detail(login: int, request: Request, actor: User = Depends(req
         "ledger": [{"entry_id": e.id, "at": e.posted_at.isoformat(), "type": e.entry_type.value,
                     "ledger": "CREDIT" if purpose == LedgerPurpose.CLIENT_CREDIT else "BALANCE",
                     "amount": str(amount), "description": e.description, "reversed": e.id in reversed_ids,
-                    "reversible": e.entry_type.value not in ("REVERSAL", "TRADE_PNL") and e.id not in reversed_ids
+                    "reversible": e.entry_type.value not in ("REVERSAL", "TRADE_PNL", "TRANSFER")
+                    and e.id not in reversed_ids
                    and e.reference_type != "USDT_WITHDRAWAL"}  # undone on the Withdrawals screen
                    for e, purpose, amount in lines],
     }
@@ -215,8 +223,12 @@ async def reverse_entry(login: int, entry_id: int, body: ReasonIn, request: Requ
         owner = await s.scalar(select(JournalEntry.trading_account_login).where(JournalEntry.id == entry_id))
         if owner != login:
             raise ApiError(404, "ENTRY_NOT_FOUND", "no such journal entry on this account")
-        if await s.scalar(select(JournalEntry.reference_type).where(JournalEntry.id == entry_id)) == "USDT_WITHDRAWAL":
+        made = (await s.execute(select(JournalEntry.reference_type, JournalEntry.entry_type)
+                                .where(JournalEntry.id == entry_id))).first()
+        if made is not None and made.reference_type == "USDT_WITHDRAWAL":
             raise ApiError(409, "NOT_REVERSIBLE", "this is a withdrawal request: reject it on the Withdrawals screen")
+        if made is not None and made.entry_type == JournalEntryType.TRANSFER:
+            raise ApiError(409, "NOT_REVERSIBLE", "a wallet transfer is undone by transferring the money back")
         r = await ledger.reverse(s, entry_id=entry_id, created_by=actor.id, reason=body.comment)
         if r.created:
             await _refuse_if_closed(s, login)

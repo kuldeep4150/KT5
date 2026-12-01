@@ -3,17 +3,18 @@ import { useState } from "react";
 import { api } from "../api/client";
 import { money, signClass } from "../lib/num";
 import { toCsv } from "../lib/reports";
+import ClientWallets from "./ClientWallets";
 import { Card, ErrorText, Table, when, why, useLoad } from "./common";
 
 type Currency = "USD" | "USC";
-const BOOKS: [Currency, string][] = [["USC", "Cent accounts (USC)"], ["USD", "Standard accounts (USD)"]];
-const TYPES = ["DEPOSIT", "WITHDRAWAL", "TRADE_PNL", "CREDIT_IN", "CREDIT_OUT", "ADJUSTMENT",
+const BOOKS: [Currency | "WALLET", string][] = [["USC", "Cent accounts (USC)"], ["USD", "Standard accounts (USD)"], ["WALLET", "Main wallets (USD)"]];
+const TYPES = ["DEPOSIT", "WITHDRAWAL", "TRANSFER", "TRADE_PNL", "CREDIT_IN", "CREDIT_OUT", "ADJUSTMENT",
   "REVERSAL", "NEGATIVE_BALANCE_RESET"];
 const PAGE = 200;
 const EXPORT_PAGES = 20;
 
 interface Line { id: number; entry_id: number; at: string; type: string; ledger: string; amount: string; login: number; email: string; description: string }
-interface Book {
+interface Page {
   currency: Currency; accounts: number; balance: string; credit: string; rows: Line[];
   totals: { type: string; ledger: string; count: number; amount: string }[];
 }
@@ -21,7 +22,22 @@ interface Book {
 const label = (t: string) => t.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 export default function Ledgers() {
-  const [currency, setCurrency] = useState<Currency>("USC");
+  const [view, setView] = useState<Currency | "WALLET">("USC");
+  return (
+    <div className="space-y-3">
+      <div role="tablist" aria-label="Ledger" className="flex w-fit flex-wrap rounded-md bg-raised p-0.5">
+        {BOOKS.map(([c, name]) => (
+          <button key={c} role="tab" aria-selected={view === c} onClick={() => setView(c)}
+            className={`rounded px-3 py-1.5 font-semibold ${view === c ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>{name}</button>
+        ))}
+      </div>
+      {/* the key starts each ledger afresh: first page, same filters cleared */}
+      {view === "WALLET" ? <ClientWallets /> : <Book key={view} currency={view} />}
+    </div>
+  );
+}
+
+function Book({ currency }: { currency: Currency }) {
   const [type, setType] = useState("");
   const [q, setQ] = useState("");
   const [start, setStart] = useState("");
@@ -38,7 +54,7 @@ export default function Ledgers() {
     if (end) p.set("end", end);
     return `/api/v1/admin/ledger?${p}`;
   };
-  const book = useLoad<Book>(query(PAGE, page * PAGE), 15_000);
+  const book = useLoad<Page>(query(PAGE, page * PAGE), 15_000);
   const d = book.data;
   const count = d?.totals.reduce((n, t) => n + t.count, 0) ?? 0;
   const change = (set: (v: string) => void) => (v: string) => { set(v); setPage(0); };
@@ -49,7 +65,7 @@ export default function Ledgers() {
     try {
       const rows: Line[] = [];
       for (let n = 0; n < EXPORT_PAGES; n++) {
-        const batch = (await api.get<Book>(query(500, n * 500))).rows;
+        const batch = (await api.get<Page>(query(500, n * 500))).rows;
         rows.push(...batch);
         if (batch.length < 500) break;
       }
@@ -71,13 +87,6 @@ export default function Ledgers() {
 
   return (
     <div className="space-y-3">
-      <div role="tablist" aria-label="Ledger" className="flex w-fit rounded-md bg-raised p-0.5">
-        {BOOKS.map(([c, name]) => (
-          <button key={c} role="tab" aria-selected={currency === c} onClick={() => { setCurrency(c); setPage(0); }}
-            className={`rounded px-3 py-1.5 font-semibold ${currency === c ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>{name}</button>
-        ))}
-      </div>
-
       <Card title={`${currency} totals`}>
         <div className="flex flex-wrap gap-x-6 gap-y-1 p-1">
           <span><span className="text-muted">Accounts </span><b>{d?.accounts ?? "—"}</b></span>

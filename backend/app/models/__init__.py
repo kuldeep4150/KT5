@@ -10,6 +10,7 @@ from app.models.market import Bar, BridgeEvent, BridgeSource, Tick
 from app.models.risk import AuditLog, ExposureLimit, RiskEvent
 from app.models.trading import Deal, Order, Position, PositionEvent, SwapCharge
 from app.models.user import RefreshToken, User
+from app.models.wallet import Wallet
 from app.models.withdrawal import WithdrawalRequest
 
 __all__ = [
@@ -40,5 +41,6 @@ __all__ = [
     "Tick",
     "TradingAccount",
     "User",
+    "Wallet",
     "WithdrawalRequest",
 ]

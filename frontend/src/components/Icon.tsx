@@ -15,13 +15,19 @@ const PATHS = {
   moon: "M12.500 10.500A5.500 5.500 0 0 1 5.500 3.500a5.500 5.500 0 1 0 7 7",
   sun: "M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6M8 1v1.500M8 13.500V15M1 8h1.500M13.500 8H15M3 3l1 1M12 12l1 1M13 3l-1 1M4 12l-1 1",
   down: "M4 6l4 4 4-4",
+  trend: "M1.5 11.5L5.5 7l3 2.5 6-6M11 3.5h3.5V7", // a rising price line: "open the chart"
+  // a solid bin: lid, handle and body (drawn filled)
+  trash: "M6 1.5h4l.8 1.1H14v1.9H2V2.6h3.2zM3 5.6h10l-.6 8.2c0 .6-.5 1-1.1 1H4.7c-.6 0-1.1-.4-1.1-1z",
 } as const;
 export type IconName = keyof typeof PATHS;
 
+const SOLID: IconName[] = ["trash"];
+
 export function Icon({ name, size = 15 }: { name: IconName; size?: number }) {
+  const solid = SOLID.includes(name);
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+    <svg width={size} height={size} viewBox="0 0 16 16" fill={solid ? "currentColor" : "none"} stroke={solid ? "none" : "currentColor"}
+      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
       <path d={PATHS[name]} />
     </svg>
   );

@@ -220,7 +220,7 @@ async def notifications(request: Request, user: User = Depends(current_user)) ->
                 id=f"usdt:{d.id}", kind="FUNDS", at=d.decided_at, login=d.account_login,
                 title=f"Deposit of {d.amount_credited if ok else d.amount_claimed} USDT "
                       f"{'added' if ok else 'rejected'}",
-                text=f"{d.network.value} deposit to account {d.account_login}." + ("" if ok else f" {d.comment}")))
+                text=f"{d.network.value} deposit to your main wallet." + ("" if ok else f" {d.comment}")))
 
         rows = await s.scalars(
             select(WithdrawalRequest).where(WithdrawalRequest.user_id == user.id,
@@ -231,6 +231,6 @@ async def notifications(request: Request, user: User = Depends(current_user)) ->
             out.append(NoticeOut(
                 id=f"usdtw:{w.id}", kind="FUNDS", at=w.decided_at, login=w.account_login,
                 title=f"Withdrawal of {w.amount} USDT {'paid' if ok else 'rejected'}",
-                text=f"{w.network.value}, account {w.account_login}."
-                     + ("" if ok else f" The amount is back in your account. {w.comment}")))
+                text=f"{w.network.value} withdrawal from your main wallet."
+                     + ("" if ok else f" The amount has been returned. {w.comment}")))
     return sorted(out, key=lambda n: n.at, reverse=True)[:FEED]

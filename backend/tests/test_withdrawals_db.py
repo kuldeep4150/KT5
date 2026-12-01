@@ -15,7 +15,7 @@ from app.models import Instrument, SwapCharge, TradingAccount, WithdrawalRequest
 from app.models.enums import OrderType, SwapMode, UserRole
 from app.risk.policy import rollover_multiplier
 from app.risk.service import RiskService
-from tests.test_deposits_db import DSN, EVM, TRON, _client, _code, _staff, api  # noqa: F401  (fixtures)
+from tests.test_deposits_db import DSN, EVM, TRON, _balance, _client, _code, _staff, api  # noqa: F401  (fixtures)
 from tests.test_engine_db import env  # noqa: F401  (fixture)
 
 pytestmark = [pytest.mark.db, pytest.mark.skipif(not DSN, reason="KT5_TEST_DATABASE_URL not set")]
@@ -41,51 +41,65 @@ async def _funded(env, amount="1000"):  # noqa: F811
     return login, user, auth
 
 
-async def _ask(api, auth, login, amount="100", **extra):  # noqa: F811
+async def _in_wallet(env, user, amount="1000"):  # noqa: F811
+    from app.services import wallet
+
+    await env.tx(wallet.deposit, user_id=user.id, amount_usd=amount, idempotency_key=uuid.uuid4().hex)
+
+
+async def _holder(env, amount="1000"):  # noqa: F811
+    login, user, auth = await _client(env)
+    await _in_wallet(env, user, amount)
+    return login, user, auth
+
+
+async def _ask(api, auth, amount="100", **extra):  # noqa: F811
     body = {"network": "TRC20", "address": TRON, "amount": amount, "request_id": uuid.uuid4().hex,
             "password": PASSWORD, **extra}
-    return await api.post(f"/api/v1/accounts/{login}/withdrawals", headers=auth, json=body)
+    return await api.post("/api/v1/withdrawals", headers=auth, json=body)
 
 
 async def test_the_money_leaves_at_once_and_only_once(env, api):  # noqa: F811
-    login, _, auth = await _funded(env)
+    _, _, auth = await _holder(env)
     rid = uuid.uuid4().hex
-    first, again = await asyncio.gather(_ask(api, auth, login, request_id=rid), _ask(api, auth, login, request_id=rid))
+    first, again = await asyncio.gather(_ask(api, auth, request_id=rid), _ask(api, auth, request_id=rid))
     assert first.status_code == again.status_code == 201 and first.json()["id"] == again.json()["id"]
-    assert await env.balance(login) == D("900.00")
-    assert (await _ask(api, auth, login, "200", request_id=rid)).json()["error"] == "REQUEST_ID_REUSED"
-    assert (await _ask(api, auth, login, "900.01")).json()["error"] == "INSUFFICIENT_FUNDS"
-    assert (await _ask(api, auth, login, "9")).json()["error"] == "BELOW_MINIMUM"
-    assert (await _ask(api, auth, login, password="wrong")).json()["error"] == "INVALID_PASSWORD"
-    assert (await _ask(api, auth, login, address=EVM)).json()["error"] == "INVALID_ADDRESS"
-    other_login, _, other = await _funded(env)
-    assert (await _ask(api, other, login)).status_code == 404
-    assert await env.balance(login) == D("900.00") and await env.balance(other_login) == D("1000.00")
+    assert await _balance(api, auth) == D("900.00")
+    assert (await _ask(api, auth, "200", request_id=rid)).json()["error"] == "REQUEST_ID_REUSED"
+    assert (await _ask(api, auth, "900.01")).json()["error"] == "INSUFFICIENT_WALLET_FUNDS"
+    assert (await _ask(api, auth, "9")).json()["error"] == "BELOW_MINIMUM"
+    assert (await _ask(api, auth, password="wrong")).json()["error"] == "INVALID_PASSWORD"
+    assert (await _ask(api, auth, address=EVM)).json()["error"] == "INVALID_ADDRESS"
+    assert await _balance(api, auth) == D("900.00")
 
 
-async def test_margin_in_use_cannot_be_withdrawn(env, api):  # noqa: F811
-    login, _, auth = await _funded(env, "2000")
-    await env.order(login, OrderType.BUY, "1")  # about 1080 margin
-    assert (await _ask(api, auth, login, "1500")).status_code == 409
-    assert (await _ask(api, auth, login, "100")).status_code == 201
+async def test_two_requests_cannot_spend_the_same_money(env, api):  # noqa: F811
+    _, _, auth = await _holder(env, "150")
+    both = await asyncio.gather(_ask(api, auth), _ask(api, auth))
+    assert sorted(r.status_code for r in both) == [201, 409]
+    assert await _balance(api, auth) == D("50.00")
+
+
+async def test_money_on_a_trading_account_cannot_be_withdrawn_directly(env, api):  # noqa: F811
+    login, _, auth = await _funded(env, "5000")
+    assert (await _ask(api, auth)).json()["error"] == "INSUFFICIENT_WALLET_FUNDS"
+    old = await api.post(f"/api/v1/accounts/{login}/withdrawals", headers=auth, json={})
+    assert old.status_code in (404, 405)  # the old way is gone
+    assert await env.balance(login) == D("5000.00")
 
 
 async def test_two_step_users_must_give_a_code(env, api):  # noqa: F811
     user, auth, secret = await _staff(env, UserRole.CLIENT)
-    async with env.sm() as s:
-        login = await s.scalar(select(TradingAccount.login).where(TradingAccount.user_id == user.id))
-    from app.services import ledger
-
-    await env.tx(ledger.deposit, login=login, amount_usd="500", idempotency_key=uuid.uuid4().hex)
-    assert (await _ask(api, auth, login)).json()["error"] == "MFA_REQUIRED"
-    assert (await _ask(api, auth, login, code="000000x")).json()["error"] == "MFA_INVALID"
-    assert (await _ask(api, auth, login, code=_code(secret))).status_code == 201
+    await _in_wallet(env, user, "500")
+    assert (await _ask(api, auth)).json()["error"] == "MFA_REQUIRED"
+    assert (await _ask(api, auth, code="000000x")).json()["error"] == "MFA_INVALID"
+    assert (await _ask(api, auth, code=_code(secret))).status_code == 201
 
 
 async def test_paid_keeps_the_money_out_and_rejected_gives_it_back_once(env, api):  # noqa: F811
     _, staff, _ = await _staff(env)
-    login, _, auth = await _funded(env)
-    one, two = (await _ask(api, auth, login)).json()["id"], (await _ask(api, auth, login)).json()["id"]
+    login, _, auth = await _holder(env)
+    one, two = (await _ask(api, auth)).json()["id"], (await _ask(api, auth)).json()["id"]
     tx = secrets.token_hex(32)
     base = "/api/v1/admin/withdrawals"
     body = {"tx_hash": tx, "comment": "sent from the company wallet"}
@@ -98,12 +112,12 @@ async def test_paid_keeps_the_money_out_and_rejected_gives_it_back_once(env, api
         entry = (await s.get(WithdrawalRequest, two)).entry_id
     manual = await api.post(f"/api/v1/admin/accounts/{login}/ledger/{entry}/reverse", headers=staff,
                             json={"comment": "by hand"})
-    assert manual.json()["error"] == "NOT_REVERSIBLE"
+    assert manual.status_code in (404, 409)  # a wallet entry belongs to no trading account
     first, second = await asyncio.gather(
         api.post(f"{base}/{two}/reject", headers=staff, json={"comment": "wrong address"}),
         api.post(f"{base}/{two}/reject", headers=staff, json={"comment": "wrong address"}))
     assert sorted([first.status_code, second.status_code]) == [200, 409]
-    assert await env.balance(login) == D("900.00")
+    assert await _balance(api, auth) == D("900.00")
     notes = (await api.get("/api/v1/notifications", headers=auth)).json()
     assert sorted(n["title"] for n in notes) == ["Withdrawal of 100.00 USDT paid",
                                                 "Withdrawal of 100.00 USDT rejected"]
@@ -111,14 +125,37 @@ async def test_paid_keeps_the_money_out_and_rejected_gives_it_back_once(env, api
 
 async def test_staff_cannot_pay_their_own(env, api):  # noqa: F811
     user, auth, secret = await _staff(env)
-    async with env.sm() as s:
-        login = await s.scalar(select(TradingAccount.login).where(TradingAccount.user_id == user.id))
-    from app.services import ledger
-
-    await env.tx(ledger.deposit, login=login, amount_usd="500", idempotency_key=uuid.uuid4().hex)
-    mine = (await _ask(api, auth, login, code=_code(secret))).json()["id"]
+    await _in_wallet(env, user, "500")
+    mine = (await _ask(api, auth, code=_code(secret))).json()["id"]
     r = await api.post(f"/api/v1/admin/withdrawals/{mine}/reject", headers=auth, json={"comment": "mine"})
     assert r.json()["error"] == "SELF_DEALING"
+
+
+async def test_an_old_request_taken_from_an_account_is_refunded_to_that_account(env, api):  # noqa: F811
+    from app.models.enums import CryptoNetwork, WithdrawalStatus
+    from app.services import ledger
+
+    _, staff, _ = await _staff(env)
+    login, user, auth = await _funded(env)
+    async with env.sm() as s, s.begin():
+        old = WithdrawalRequest(user_id=user.id, account_login=login, request_id=uuid.uuid4().hex,
+                                network=CryptoNetwork.TRC20, address=TRON, amount=D("100"),
+                                status=WithdrawalStatus.PENDING)
+        s.add(old)
+        await s.flush()
+
+        async def state(_acct):
+            raise AssertionError("no open positions")
+
+        booked = await ledger.withdraw(s, login=login, amount_usd="100", idempotency_key=f"usdtw:{old.id}",
+                                       state=state, reference=("USDT_WITHDRAWAL", str(old.id)))
+        old.entry_id = booked.entry_id
+    manual = await api.post(f"/api/v1/admin/accounts/{login}/ledger/{booked.entry_id}/reverse", headers=staff,
+                            json={"comment": "by hand"})
+    assert manual.json()["error"] == "NOT_REVERSIBLE"
+    r = await api.post(f"/api/v1/admin/withdrawals/{old.id}/reject", headers=staff, json={"comment": "refused"})
+    assert r.status_code == 200
+    assert await env.balance(login) == D("1000.00") and await _balance(api, auth) == D("0")
 
 
 async def test_an_accounts_own_commission_is_charged_on_opening_only(env, api):  # noqa: F811

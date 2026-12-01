@@ -77,9 +77,22 @@ export default function TopBar() {
           <span className={connected ? "sr-only" : "text-warn"}>{link}</span>
         </span>
         <NoticeBell />
+        <ThemeToggle />
         <ProfileMenu />
       </span>
     </header>
+  );
+}
+
+/** One click between the light and dark looks; the icon shows what the click gives. */
+function ThemeToggle() {
+  const { mode, set } = useTheme();
+  const label = mode === "light" ? "Dark theme" : "Light theme";
+  return (
+    <button className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-raised" aria-label={label} title={label}
+      onClick={() => set({ mode: mode === "light" ? "dark" : "light" })}>
+      <Icon name={mode === "light" ? "moon" : "sun"} size={20} />
+    </button>
   );
 }
 
@@ -88,7 +101,6 @@ function ProfileMenu() {
   const me = useSession((s) => s.me);
   const login = useTrading((s) => s.login);
   const page = useUi((s) => s.page);
-  const { mode, set } = useTheme();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
 
@@ -134,8 +146,6 @@ function ProfileMenu() {
             {link("Reports", "bars", "reports")}
             {link("Support", "help", "support")}
             {isStaff(me?.role) && item("Back office", "grid", () => useUi.getState().setView("admin"))}
-            {item(mode === "light" ? "Dark theme" : "Light theme", mode === "light" ? "moon" : "sun",
-              () => set({ mode: mode === "light" ? "dark" : "light" }))}
             {item("Logout", "logout", () => void api.logout(), "text-down")}
           </ul>
         </div>

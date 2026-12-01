@@ -87,16 +87,10 @@ export function TradeTab({ selection }: { selection?: Selection }) {
 }
 
 function PositionRow({ p, selection }: { p: Position; selection?: Selection }) {
-  const [confirm, setConfirm] = useState(false);
   const edit = useUi((s) => s.editPosition);
   const select = useMarket((s) => s.select);
   const close = useTrading((s) => s.close);
   const busy = useTrading((s) => s.busy[`pos:${p.ticket}`]);
-  useEffect(() => {
-    if (!confirm) return;
-    const t = setTimeout(() => setConfirm(false), 5000);
-    return () => clearTimeout(t);
-  }, [confirm]);
   return (
     <tr className="cursor-pointer border-b border-line/50 hover:bg-raised" data-ticket={p.ticket}
       onClick={() => select(p.symbol)} onDoubleClick={() => edit(p.ticket)} title="Double-click to modify or partially close">
@@ -119,11 +113,9 @@ function PositionRow({ p, selection }: { p: Position; selection?: Selection }) {
       <td className={`td font-semibold ${signClass(p.profit)}`}>{money(p.profit)}</td>
       <td className="td" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <button className="btn px-1.5 py-0" aria-label={`Modify position ${p.ticket}`} onClick={() => edit(p.ticket)}>✎</button>{" "}
-        <button className={`btn px-1.5 py-0 ${confirm ? "border-down bg-sell text-white" : ""}`} disabled={busy}
-          aria-label={confirm ? `Confirm close position ${p.ticket}` : `Close position ${p.ticket}`}
-          onClick={() => { if (confirm) { setConfirm(false); void close(p); } else setConfirm(true); }}>
-          {confirm ? "Close?" : "✕"}
-        </button>
+        {/* one click closes at the market, as with the buttons on the chart; greyed while it is being sent */}
+        <button className="btn px-1.5 py-0" disabled={busy} aria-label={`Close position ${p.ticket}`} title="Close now"
+          onClick={() => void close(p)}>✕</button>
       </td>
     </tr>
   );

@@ -89,8 +89,12 @@ async def _wallet(api, auth, secret, network="TRC20", address=TRON, **extra):
     return await api.put(f"/api/v1/admin/wallets/{network}", headers=auth, json=body)
 
 
-async def _report(api, auth, login, tx=None, amount="50", network="TRC20", address=TRON):
-    return await api.post(f"/api/v1/accounts/{login}/deposits", headers=auth, json={
+async def _balance(api, auth) -> Decimal:
+    return D((await api.get("/api/v1/wallet", headers=auth)).json()["balance"])
+
+
+async def _report(api, auth, tx=None, amount="50", network="TRC20", address=TRON):
+    return await api.post("/api/v1/deposits", headers=auth, json={
         "network": network, "amount": amount, "tx_hash": tx or secrets.token_hex(32), "address": address})
 
 
@@ -137,32 +141,32 @@ async def test_reporting_moves_no_money_and_is_checked(env, api):  # noqa: F811
     _, auth, secret = await _staff(env)
     await _wallet(api, auth, secret)
     login, _, client = await _client(env)
-    other_login, _, other = await _client(env)
+    _, _, other = await _client(env)
     tx = secrets.token_hex(32)
-    assert (await _report(api, client, login, tx)).status_code == 201
-    assert await env.balance(login) == D("0")
-    assert (await _report(api, other, other_login, tx.upper())).json()["error"] == "ALREADY_REPORTED"
-    assert (await _report(api, other, login)).status_code == 404  # someone else's account
-    assert (await _report(api, client, login, amount="9.99")).json()["error"] == "BELOW_MINIMUM"
-    assert (await _report(api, client, login, "xyz" * 22)).json()["error"] == "INVALID_TRANSACTION_ID"
-    assert (await _report(api, client, login, network="BEP20", address=EVM)).json()["error"] == "NETWORK_UNAVAILABLE"
+    assert (await _report(api, client, tx)).status_code == 201
+    assert await _balance(api, client) == D("0") and await env.balance(login) == D("0")
+    assert (await _report(api, other, tx.upper())).json()["error"] == "ALREADY_REPORTED"
+    assert (await _report(api, client, amount="9.99")).json()["error"] == "BELOW_MINIMUM"
+    assert (await _report(api, client, "xyz" * 22)).json()["error"] == "INVALID_TRANSACTION_ID"
+    assert (await _report(api, client, network="BEP20", address=EVM)).json()["error"] == "NETWORK_UNAVAILABLE"
     assert (await api.get("/api/v1/deposits", headers=other)).json() == []
     for _ in range(4):
-        assert (await _report(api, client, login)).status_code == 201
-    assert (await _report(api, client, login)).json()["error"] == "TOO_MANY_PENDING"
+        assert (await _report(api, client)).status_code == 201
+    assert (await _report(api, client)).json()["error"] == "TOO_MANY_PENDING"
 
 
 async def test_approval_credits_once_the_amount_that_arrived(env, api):  # noqa: F811
     _, auth, secret = await _staff(env)
     await _wallet(api, auth, secret)
     login, _, client = await _client(env, AccountType.CENT)
-    deposit = (await _report(api, client, login)).json()["id"]
+    deposit = (await _report(api, client)).json()["id"]
     url = f"/api/v1/admin/deposits/{deposit}/approve"
     body = {"amount": "49.5", "comment": "checked on the explorer"}
     assert (await api.post(url, headers=client, json=body)).status_code == 403
     first, second = await asyncio.gather(api.post(url, headers=auth, json=body), api.post(url, headers=auth, json=body))
     assert sorted([first.status_code, second.status_code]) == [200, 409]
-    assert await env.balance(login) == D("4950.00")  # cent account: 100 USC per USDT
+    # it arrives in the main wallet; no trading account is touched
+    assert await _balance(api, client) == D("49.50") and await env.balance(login) == D("0")
     reject = await api.post(f"/api/v1/admin/deposits/{deposit}/reject", headers=auth, json={"comment": "late"})
     assert reject.json()["error"] == "ALREADY_DECIDED"
     notes = (await api.get("/api/v1/notifications", headers=client)).json()
@@ -170,19 +174,17 @@ async def test_approval_credits_once_the_amount_that_arrived(env, api):  # noqa:
 
 
 async def test_staff_cannot_approve_their_own_and_a_rejected_id_may_return(env, api):  # noqa: F811
-    staff, auth, secret = await _staff(env)
+    _, auth, secret = await _staff(env)
     await _wallet(api, auth, secret)
-    async with env.sm() as s:
-        own = await s.scalar(select(TradingAccount.login).where(TradingAccount.user_id == staff.id))
-    mine = (await _report(api, auth, own)).json()["id"]
+    mine = (await _report(api, auth)).json()["id"]
     r = await api.post(f"/api/v1/admin/deposits/{mine}/approve", headers=auth,
                        json={"amount": "50", "comment": "mine"})
     assert r.json()["error"] == "SELF_DEALING"
-    login, _, client = await _client(env)
+    _, _, client = await _client(env)
     tx = uuid.uuid4().hex * 2
-    first = (await _report(api, client, login, tx)).json()["id"]
+    first = (await _report(api, client, tx)).json()["id"]
     await api.post(f"/api/v1/admin/deposits/{first}/reject", headers=auth, json={"comment": "wrong amount"})
-    assert await env.balance(login) == D("0")
-    assert (await _report(api, client, login, tx)).status_code == 201
+    assert await _balance(api, client) == D("0")
+    assert (await _report(api, client, tx)).status_code == 201
     rows = (await api.get("/api/v1/admin/deposits?state=REJECTED", headers=auth)).json()
     assert [(x["id"], x["comment"], x["address_is_current"]) for x in rows] == [(first, "wrong amount", True)]

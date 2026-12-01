@@ -48,9 +48,8 @@ class DepositRequest(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
-    account_login: Mapped[int] = mapped_column(
-        ForeignKey("trading_accounts.login", ondelete="RESTRICT"), nullable=False
-    )
+    # empty since deposits arrive in the main wallet; older requests name the account they were made for
+    account_login: Mapped[int | None] = mapped_column(ForeignKey("trading_accounts.login", ondelete="RESTRICT"))
     network: Mapped[CryptoNetwork] = mapped_column(enum_col(CryptoNetwork), nullable=False)
     address: Mapped[str] = mapped_column(String(64), nullable=False)  # the address the client says they paid
     tx_hash: Mapped[str] = mapped_column(String(80), nullable=False)  # normalised (lower case)

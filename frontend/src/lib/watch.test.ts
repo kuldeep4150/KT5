@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { add, cleanLists, cleanMain, dayChange, members, move, previousClose, remove, visibleSymbols, type Watchlists } from "./watch";
+import { add, cleanLists, cleanMain, cleanSymbols, dayChange, members, move, previousClose, remove, visibleSymbols, type Watchlists } from "./watch";
 
 const day = 86_400;
 const bar = (t: number, c: string) => ({ t, o: c, h: c, l: c, c, v: 1 });
@@ -57,6 +57,11 @@ describe("watchlist", () => {
   it("moves past a symbol this account cannot trade", () => {
     const w = { ...empty, lists: [["EURUSD", "GONE", "XAUUSD"], [], []] };
     expect(move(all, w, 1, "XAUUSD", -1).lists[0]).toEqual(["XAUUSD", "GONE", "EURUSD"]);
+  });
+
+  it("keeps only symbol names for the dashboard's removed list", () => {
+    expect(cleanSymbols(["A", 2, "A", null])).toEqual(["A"]);
+    expect(cleanSymbols("A")).toEqual([]);
   });
 
   it("repairs whatever was stored", () => {

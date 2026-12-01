@@ -20,8 +20,6 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.accounts import _owned
-from app.api.admin_ops import _foreign_account, _refuse_if_closed
 from app.api.deps import (
     STAFF_READ,
     STAFF_WRITE,
@@ -34,9 +32,10 @@ from app.api.deps import (
 )
 from app.core.chains import normal_tx, valid_address
 from app.core.errors import ApiError
-from app.models import DepositRequest, DepositWallet, TradingAccount, User
-from app.models.enums import AccountStatus, ActorType, CryptoNetwork, DepositStatus, UserRole
-from app.services import ledger, mfa
+from app.models import DepositRequest, DepositWallet, User, Wallet
+from app.models.enums import ActorType, CryptoNetwork, DepositStatus, UserRole
+from app.services import mfa
+from app.services import wallet as wallets_svc
 from app.services.audit import audit
 
 router = APIRouter(prefix="/api/v1", tags=["deposits"])
@@ -124,8 +123,8 @@ async def my_deposits(request: Request, user: User = Depends(current_user)) -> l
     return [_row(d) for d in rows]
 
 
-@router.post("/accounts/{login}/deposits", status_code=status.HTTP_201_CREATED)
-async def report_deposit(login: int, body: DepositIn, request: Request, user: User = Depends(current_user)) -> dict:
+@router.post("/deposits", status_code=status.HTTP_201_CREATED)
+async def report_deposit(body: DepositIn, request: Request, user: User = Depends(current_user)) -> dict:
     """The client says: I have sent this. It waits for a person to check it; no money moves here."""
     lim = limiter_of(request)
     if lim is not None and (wait := await lim.consume("deposit", str(user.id), PER_HOUR, 3600)) is not None:
@@ -140,9 +139,6 @@ async def report_deposit(login: int, body: DepositIn, request: Request, user: Us
     amount = Decimal(body.amount)
     try:
         async with transaction(request) as s:
-            account, _ = await _owned(s, login, user)
-            if account.status != AccountStatus.ACTIVE:
-                raise ApiError(409, "ACCOUNT_NOT_ACTIVE", "this account cannot receive deposits")
             wallet = await s.get(DepositWallet, body.network)
             if wallet is None or not wallet.is_active:
                 raise ApiError(409, "NETWORK_UNAVAILABLE", f"{body.network.value} deposits are not open")
@@ -153,14 +149,15 @@ async def report_deposit(login: int, body: DepositIn, request: Request, user: Us
                 DepositRequest.user_id == user.id, DepositRequest.status == DepositStatus.PENDING))
             if waiting >= MAX_PENDING:
                 raise ApiError(409, "TOO_MANY_PENDING", f"{MAX_PENDING} deposits are already waiting to be checked")
-            d = DepositRequest(user_id=user.id, account_login=login, network=body.network, address=body.address,
+            await wallets_svc.ensure_wallet(s, user.id)
+            d = DepositRequest(user_id=user.id, network=body.network, address=body.address,
                                tx_hash=tx, amount_claimed=amount, status=DepositStatus.PENDING)
             s.add(d)
             await s.flush()
             await s.refresh(d)
             audit(s, actor_type=ActorType.USER, actor_user_id=user.id, action="deposit.reported",
                   entity_type="deposit_request", entity_id=str(d.id),
-                  after={"login": login, "network": body.network, "amount": amount, "tx": tx}, ip=client_ip(request))
+                  after={"network": body.network, "amount": amount, "tx": tx}, ip=client_ip(request))
             out = _row(d)
     except IntegrityError:
         raise ApiError(409, "ALREADY_REPORTED", "this transaction ID has already been reported") from None
@@ -223,21 +220,22 @@ async def admin_deposits(request: Request, state: DepositStatus = DepositStatus.
     order = DepositRequest.id.asc() if state == DepositStatus.PENDING else DepositRequest.id.desc()
     async with sessionmaker_of(request)() as s:
         rows = (await s.execute(
-            select(DepositRequest, User.email, User.full_name, TradingAccount.currency, DepositWallet.address)
+            select(DepositRequest, User.email, User.full_name, Wallet.number, DepositWallet.address)
             .join(User, User.id == DepositRequest.user_id)
-            .join(TradingAccount, TradingAccount.login == DepositRequest.account_login)
+            .outerjoin(Wallet, Wallet.user_id == DepositRequest.user_id)
             .outerjoin(DepositWallet, DepositWallet.network == DepositRequest.network)
             .where(DepositRequest.status == state).order_by(order).limit(limit))).all()
-    return [{**_row(d), "email": email, "name": name, "currency": currency.value,
+    return [{**_row(d), "email": email, "name": name, "wallet": number,
              "address_is_current": d.address == current, "own": d.user_id == actor.id}
-            for d, email, name, currency, current in rows]
+            for d, email, name, number, current in rows]
 
 
 async def _pending(s: AsyncSession, deposit_id: int, actor: User) -> DepositRequest:
     d = await s.scalar(select(DepositRequest).where(DepositRequest.id == deposit_id).with_for_update())
     if d is None:
         raise ApiError(404, "DEPOSIT_NOT_FOUND", "no such deposit")
-    await _foreign_account(s, d.account_login, actor)
+    if d.user_id == actor.id:
+        raise ApiError(403, "SELF_DEALING", "you cannot operate on your own deposit")
     if d.status != DepositStatus.PENDING:
         raise ApiError(409, "ALREADY_DECIDED", f"this deposit is already {d.status.value.lower()}")
     return d
@@ -246,24 +244,25 @@ async def _pending(s: AsyncSession, deposit_id: int, actor: User) -> DepositRequ
 @router.post("/admin/deposits/{deposit_id}/approve")
 async def approve(deposit_id: int, body: ApproveIn, request: Request,
                   actor: User = Depends(require_roles(*STAFF_WRITE))) -> dict:
-    """Credit the account with the amount that really arrived (1 USDT = 1 USD)."""
+    """Credit the client's main wallet with the amount that really arrived (1 USDT = 1 USD)."""
     amount = Decimal(body.amount)
     if amount <= 0:
         raise ApiError(422, "INVALID_AMOUNT", "the amount must be above 0")
     async with transaction(request) as s:
         d = await _pending(s, deposit_id, actor)
-        r = await ledger.deposit(s, login=d.account_login, amount_usd=amount, idempotency_key=f"usdt:{d.id}",
-                                 reference=("USDT_DEPOSIT", str(d.id)), created_by=actor.id,
-                                 description=f"USDT {d.network.value} deposit {d.tx_hash[:12]}")
-        await _refuse_if_closed(s, d.account_login)
+        entry = await wallets_svc.deposit(
+            s, user_id=d.user_id, amount_usd=amount, idempotency_key=f"usdt:{d.id}",
+            reference=("USDT_DEPOSIT", str(d.id)), created_by=actor.id,
+            description=f"USDT {d.network.value} deposit {d.tx_hash[:12]}")
         d.status, d.amount_credited, d.comment = DepositStatus.APPROVED, amount, body.comment
-        d.decided_at, d.decided_by, d.entry_id = datetime.now(UTC), actor.id, r.entry_id
+        d.decided_at, d.decided_by, d.entry_id = datetime.now(UTC), actor.id, entry.id
         await s.flush()
         audit(s, actor_type=ActorType.ADMIN, actor_user_id=actor.id, action="deposit.approved",
               entity_type="deposit_request", entity_id=str(d.id),
-              after={"claimed": d.amount_claimed, "credited": amount, "comment": body.comment, "entry": r.entry_id,
-                     "login": d.account_login, "tx": d.tx_hash}, ip=client_ip(request))
-        out = {**_row(d), "balance": str(r.balance)}
+              after={"claimed": d.amount_claimed, "credited": amount, "comment": body.comment, "entry": entry.id,
+                     "tx": d.tx_hash}, ip=client_ip(request))
+        w = await wallets_svc.ensure_wallet(s, d.user_id)
+        out = {**_row(d), "balance": str(await wallets_svc.balance(s, w.number))}
     return out
 
 
@@ -277,6 +276,6 @@ async def reject(deposit_id: int, body: RejectIn, request: Request,
         await s.flush()
         audit(s, actor_type=ActorType.ADMIN, actor_user_id=actor.id, action="deposit.rejected",
               entity_type="deposit_request", entity_id=str(d.id),
-              after={"comment": body.comment, "login": d.account_login, "tx": d.tx_hash}, ip=client_ip(request))
+              after={"comment": body.comment, "tx": d.tx_hash}, ip=client_ip(request))
         out = _row(d)
     return out

@@ -19,8 +19,9 @@ router = APIRouter(prefix="/api/v1/admin", tags=["admin-system"])
 async def overview(request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> dict:
     async with sessionmaker_of(request)() as s:
         house = (await s.execute(text(
-            "SELECT currency, purpose, kind, balance FROM v_ledger_account_balances "
-            "WHERE trading_account_login IS NULL ORDER BY currency, purpose"))).all()
+            # every client's main wallet is its own ledger: they are shown as one total
+            "SELECT currency, purpose, kind, sum(balance) AS balance FROM v_ledger_account_balances "
+            "WHERE trading_account_login IS NULL GROUP BY currency, purpose, kind ORDER BY currency, purpose"))).all()
         drift = (await s.execute(text("SELECT count(*) FROM v_account_balance_drift"))).scalar()
         users = await s.scalar(select(func.count()).select_from(User))
         accounts = await s.scalar(select(func.count()).select_from(TradingAccount))

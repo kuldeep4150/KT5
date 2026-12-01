@@ -69,16 +69,22 @@ export interface Notice {
 export interface WalletInfo { network: "TRC20" | "BEP20"; address: string; qr: string | null; min_amount: string }
 export interface AdminWallet extends WalletInfo { active: boolean; updated_at: string }
 export interface MyDeposit {
-  id: number; login: number; network: "TRC20" | "BEP20"; address: string; tx_hash: string; amount: string;
+  id: number; login: number | null; network: "TRC20" | "BEP20"; address: string; tx_hash: string; amount: string;
   status: "PENDING" | "APPROVED" | "REJECTED"; credited: string | null; comment: string | null;
   created_at: string; decided_at: string | null;
 }
 export interface AdminDeposit extends MyDeposit {
-  email: string; name: string; currency: string; address_is_current: boolean; own: boolean;
+  email: string; name: string; wallet: number | null; address_is_current: boolean; own: boolean;
 }
 export interface MyWithdrawal {
-  id: number; login: number; network: "TRC20" | "BEP20"; address: string; amount: string;
+  id: number; login: number | null; network: "TRC20" | "BEP20"; address: string; amount: string;
   status: "PENDING" | "PAID" | "REJECTED"; tx_hash: string | null; comment: string | null;
   created_at: string; decided_at: string | null;
 }
-export interface AdminWithdrawal extends MyWithdrawal { email: string; name: string; currency: string; own: boolean }
+export interface AdminWithdrawal extends MyWithdrawal { email: string; name: string; wallet: number | null; own: boolean }
+export interface WalletLine {
+  entry_id: number; at: string; type: string; description: string; login: number | null;
+  amount: string; balance_after: string;
+}
+export interface MainWallet { number: number; balance: string; currency: string; history: WalletLine[] }
+export interface TransferResult { entry_id: number; created: boolean; wallet_balance: string; account_balance: string }
