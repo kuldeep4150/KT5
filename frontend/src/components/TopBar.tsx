@@ -1,5 +1,5 @@
-/* The navy bar across the top: featured prices and the account on the left; the menu, balance,
- * notifications and the profile menu on the right. */
+/* The navy bar across the top: the account on the left; the menu, balance, notifications, theme
+ * and profile menu on the right. */
 import { useEffect, useRef, useState } from "react";
 import { isStaff } from "../admin/forms";
 import { api } from "../api/client";
@@ -10,7 +10,6 @@ import { useSession } from "../store/me";
 import { useTheme } from "../store/theme";
 import { useTrading } from "../store/trading";
 import { useUi, type Page } from "../store/ui";
-import Featured from "./Featured";
 import { Icon, type IconName } from "./Icon";
 import { NoticeBell } from "./Notices";
 
@@ -32,7 +31,6 @@ export default function TopBar() {
   return (
     <header className="topbar relative z-30 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5">
       <strong className="rounded bg-accent px-2.5 py-2 text-sm text-white">KT5</strong>
-      <Featured />
       <select className="field w-auto py-1.5" aria-label="Active account" value={login ?? ""}
         onChange={(e) => switchAccount(Number(e.target.value))}>
         {accounts.length === 0 && <option value="">No account</option>}

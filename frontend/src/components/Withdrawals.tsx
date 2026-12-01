@@ -10,9 +10,12 @@ import { Modal } from "./ui";
 const why = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 const time = (iso: string) => new Date(iso).toISOString().slice(0, 16).replace("T", " ");
 const MINIMUM = 10;
+/** What may be typed in the amount box: digits with up to two decimals. */
+const isAmountText = (v: string) => /^\d{0,9}(\.\d{0,2})?$/.test(v);
 
 export function Withdraw({ balance, onClose, onSent }: { balance: string; onClose(): void; onSent(): void }) {
   const twoStep = useSession((s) => !!s.me?.mfa_enabled);
+  const email = useSession((s) => s.me?.email ?? "");
   const [network, setNetwork] = useState<Network>("TRC20");
   const [address, setAddress] = useState("");
   const [amount, setAmount] = useState("");
@@ -77,7 +80,8 @@ export function Withdraw({ balance, onClose, onSent }: { balance: string; onClos
             <span className="mb-1 block text-muted">Amount (USDT)</span>
             <span className="flex">
               <input className="field rounded-r-none" inputMode="decimal" aria-label="Amount (USDT)" value={amount}
-                onChange={(e) => change(setAmount)(e.target.value.trim())} />
+                name="withdraw-amount" autoComplete="off" placeholder="0"
+                onChange={(e) => { const v = e.target.value.trim(); if (isAmountText(v)) change(setAmount)(v); }} />
               <button type="button" className="btn shrink-0 rounded-l-none font-semibold text-accent" disabled={D(balance).lte(0)}
                 title="Use the whole main wallet balance" onClick={() => change(setAmount)(balance)}>MAX</button>
             </span>
@@ -85,6 +89,8 @@ export function Withdraw({ balance, onClose, onSent }: { balance: string; onClos
           <p className="text-muted">In your main wallet: <b>{money(balance)} USDT</b> · minimum {MINIMUM} USDT. Money on a trading account must be transferred to the wallet first.</p>
           {low && <p className="text-down">The minimum is {MINIMUM} USDT.</p>}
           {high && <p className="text-down">That is more than your main wallet holds.</p>}
+          {/* a saved sign-in belongs here: without this the browser puts the email in the box above the password */}
+          <input className="sr-only" type="text" name="username" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden="true" />
           <label className="block"><span className="mb-1 block text-muted">Your password</span>
             <input className="field" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
