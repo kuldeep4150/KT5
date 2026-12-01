@@ -48,7 +48,8 @@ class Settings(BaseSettings):
     password_hash_workers: int = 4  # Argon2 thread pool per API process
 
     # ---- confirmation codes by email (app/services/mailer.py) ---------------
-    # a Brevo API key and the sender address verified there; without both, new users are not asked for a code
+    # a Brevo API key; the sender is chosen in the back office (or here, until it is). Without a key and
+    # a sender, new users are not asked for a code
     email_api_key: SecretStr | None = None
     email_from: str | None = None
     email_from_name: str = "KT5"
@@ -121,13 +122,6 @@ class Settings(BaseSettings):
         if self.mfa_key and len(self.mfa_key) >= 32:
             return self.mfa_key
         return _DEV_MFA_KEY if self.env == "dev" else None
-
-    @property
-    def email_verification(self) -> bool:
-        """Whether a new user must confirm a code sent to their email address."""
-        if self.email_api_key and self.email_api_key.get_secret_value() and self.email_from:
-            return True
-        return self.env == "dev" and self.email_log_codes
 
     @property
     def gateway_tls_enabled(self) -> bool:

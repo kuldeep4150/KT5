@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.accounts import router as accounts_router
 from app.api.admin import router as admin_router
 from app.api.admin_config import router as admin_config_router
+from app.api.admin_email import router as admin_email_router
 from app.api.admin_ledger import router as admin_ledger_router
 from app.api.admin_ops import router as admin_ops_router
 from app.api.admin_risk import router as admin_risk_router
@@ -28,6 +29,7 @@ from app.api.charts import router as charts_router
 from app.api.deposits import router as deposits_router
 from app.api.market import MarketServices, make_authorizer
 from app.api.market import router as market_router
+from app.api.support import router as support_router
 from app.api.trading import router as trading_router
 from app.api.wallet import router as wallet_router
 from app.api.withdrawals import router as withdrawals_router
@@ -153,7 +155,7 @@ def create_app(market: MarketServices | None = None, *, sessionmaker: async_sess
     for r in (auth_router, accounts_router, trading_router, admin_router, admin_ops_router, admin_config_router,
               admin_system_router, admin_risk_router, admin_ledger_router, alerts_router,
               deposits_router, withdrawals_router,
-              wallet_router, charts_router, market_router):
+              wallet_router, support_router, admin_email_router, charts_router, market_router):
         app.include_router(r)
 
     @app.get("/health", tags=["system"])

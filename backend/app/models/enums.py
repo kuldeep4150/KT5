@@ -240,6 +240,12 @@ class AlertStatus(StrEnum):
     TRIGGERED = "TRIGGERED"
 
 
+class SupportSender(StrEnum):
+    CLIENT = "CLIENT"
+    BOT = "BOT"
+    STAFF = "STAFF"
+
+
 class CryptoNetwork(StrEnum):
     TRC20 = "TRC20"  # USDT on TRON
     BEP20 = "BEP20"  # USDT on BNB Smart Chain

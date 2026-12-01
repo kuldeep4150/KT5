@@ -20,6 +20,7 @@ const PATHS = {
   eye: "M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4M8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3",
   bolt: "M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z",
   phone: "M4.5 1.5h7v13h-7zM7 12.5h2",
+  chat: "M2 2.5h12v8.500H7l-3.500 3v-3H2zM5 5.500h6M5 8h4",
   trend: "M1.5 11.5L5.5 7l3 2.5 6-6M11 3.5h3.5V7", // a rising price line: "open the chart"
   // a solid bin: lid, handle and body (drawn filled)
   trash: "M6 1.5h4l.8 1.1H14v1.9H2V2.6h3.2zM3 5.6h10l-.6 8.2c0 .6-.5 1-1.1 1H4.7c-.6 0-1.1-.4-1.1-1z",

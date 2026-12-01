@@ -10,6 +10,7 @@ import { ReferralPage, SupportPage } from "./components/Extras";
 import Login from "./components/Login";
 import MarketWatch from "./components/MarketWatch";
 import { AlertDialog, AlertsPage, Toasts, useNoticePolling } from "./components/Notices";
+import { SupportChat } from "./components/SupportChat";
 import OrderModal from "./components/OrderModal";
 import Profile from "./components/Profile";
 import Reports from "./components/Reports";
@@ -169,6 +170,7 @@ function Terminal() {
       <OrderModal />
       <AlertDialog />
       <Toasts />
+      <SupportChat />
       <ModifyPositionDialog />
       <ModifyOrderDialog />
     </div>

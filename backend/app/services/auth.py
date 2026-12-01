@@ -29,7 +29,7 @@ from app.core.security import (
 )
 from app.models import RefreshToken, User
 from app.models.enums import ActorType, KycStatus, UserRole, UserStatus
-from app.services import mfa
+from app.services import mailer, mfa
 from app.services.audit import audit
 from app.services.wallet import ensure_wallet
 
@@ -112,7 +112,7 @@ async def _issue(s: AsyncSession, user: User, family_id: uuid.UUID, user_agent: 
 async def login(s: AsyncSession, *, email: str, password: str, user_agent: str | None,
                 ip: str | None, code: str | None = None) -> TokenPair:
     user = await check_password(s, email=email, password=password)
-    if user.email_pending and get_settings().email_verification:
+    if user.email_pending and await mailer.codes_required(s):
         raise ApiError(403, "EMAIL_NOT_VERIFIED", "confirm your email address to sign in")
     method = None
     if user.mfa_enabled:  # asked only of someone who knows the password

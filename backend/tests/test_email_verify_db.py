@@ -27,7 +27,7 @@ class Box:
         self.sent: list[tuple[str, str]] = []
         self.works = True
 
-    async def send(self, to, subject, text):
+    async def send(self, to, subject, text, chosen):
         if self.works:
             self.sent.append((to, re.search(r"\b(\d{6})\b", text)[1]))
         return self.works

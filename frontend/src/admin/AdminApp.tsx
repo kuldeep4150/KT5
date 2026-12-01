@@ -4,25 +4,31 @@ import { useSession } from "../store/me";
 import { useUi } from "../store/ui";
 import Clients from "./Clients";
 import Deposits from "./Deposits";
+import Email from "./Email";
 import Ledgers from "./Ledgers";
+import { useLoad } from "./common";
 import { canWrite } from "./forms";
 import Overview from "./Overview";
+import Support, { type Threads } from "./Support";
 import { Groups, Symbols } from "./Settings";
 import { Audit, Bridge } from "./System";
 import Withdrawals from "./Withdrawals";
 
-const TABS = ["Overview", "Clients", "Deposits", "Withdrawals", "Ledgers", "Symbols", "Groups & limits", "Price feed", "Audit"] as const;
+const TABS = ["Overview", "Clients", "Deposits", "Withdrawals", "Support", "Ledgers", "Symbols", "Groups & limits", "Price feed", "Email", "Audit"] as const;
 
 export default function AdminApp() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
   const me = useSession((s) => s.me)!;
   const writer = canWrite(me.role); // the server enforces this; the UI only reflects it
+  const waiting = useLoad<Threads>("/api/v1/admin/support?waiting=true&limit=1", 15_000).data?.waiting ?? 0;
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-1.5">
         <strong className="text-sm">KT5 Back office</strong>
         <nav role="tablist" className="flex flex-wrap">
-          {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "tab-on" : ""}`} onClick={() => setTab(t)}>{t}</button>)}
+          {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "tab-on" : ""}`} onClick={() => setTab(t)}>
+            {t}{t === "Support" && waiting > 0 && <span className="ml-1 rounded-full bg-sell px-1.5 text-[10px] font-bold text-white">{waiting}</span>}
+          </button>)}
         </nav>
         <span className="ml-auto flex items-center gap-2">
           <span className="text-muted">{me.email} · {me.role}{writer ? "" : " (read only)"}</span>
@@ -36,10 +42,12 @@ export default function AdminApp() {
         {tab === "Clients" && <Clients writer={writer} role={me.role} />}
         {tab === "Deposits" && <Deposits writer={writer} role={me.role} />}
         {tab === "Withdrawals" && <Withdrawals writer={writer} />}
+        {tab === "Support" && <Support writer={writer} />}
         {tab === "Ledgers" && <Ledgers />}
         {tab === "Symbols" && <Symbols writer={writer} />}
         {tab === "Groups & limits" && <Groups writer={writer} />}
         {tab === "Price feed" && <Bridge />}
+        {tab === "Email" && <Email boss={me.role === "SUPERADMIN"} />}
         {tab === "Audit" && <Audit />}
       </main>
     </div>

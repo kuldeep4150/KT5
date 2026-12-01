@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useSession } from "../store/me";
 import { useTrading } from "../store/trading";
+import { useSupport } from "../store/support";
 import { useUi } from "../store/ui";
 
 function Screen({ title, children }: { title: string; children: React.ReactNode }) {
@@ -61,8 +62,10 @@ export function SupportPage() {
   return (
     <Screen title="Support">
       <Card>
-        <p className="mb-2 font-semibold">Contact your administrator</p>
-        <p className="mb-3 text-muted">Send these details with your question. Do not include your password or any code.</p>
+        <p className="mb-2 font-semibold">Chat with us</p>
+        <p className="mb-3 text-muted">The assistant answers common questions at once, and our team replies to the rest in the same chat.</p>
+        <button className="btn-primary mb-4" onClick={() => useSupport.getState().setOpen(true)}>Open support chat</button>
+        <p className="mb-3 text-muted">Your details, if you are asked for them. Do not include your password or any code.</p>
         <pre className="mb-3 select-all whitespace-pre-wrap rounded border border-line bg-bg p-2 font-sans">{details}</pre>
         <div className="flex flex-wrap gap-2">
           <CopyButton text={details} label="Copy my details" />

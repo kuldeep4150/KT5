@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, Request, status
 
-from app.api.deps import client_ip, current_user, limiter_of, transaction
+from app.api.deps import client_ip, current_user, limiter_of, sessionmaker_of, transaction
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.models import User
@@ -52,7 +52,9 @@ async def _limit_codes(request: Request, email: str) -> None:
 
 async def _send_code(request: Request, user_id: uuid.UUID, email: str, code: str) -> bool:
     """Send after the code is committed: a slow mail service must not hold the database."""
-    if await mailer.send(email, *verification.message(code)):
+    async with sessionmaker_of(request)() as s:
+        chosen = await mailer.sender(s)
+    if await mailer.send(email, *verification.message(code), chosen):
         return True
     async with transaction(request) as s:
         await verification.unsent(s, user_id)
@@ -67,7 +69,8 @@ async def register(body: RegisterIn, request: Request) -> RegisterOut:
         retry = await lim.consume("register-ip", ip, st.register_max_per_ip, st.login_window_s)
         if retry is not None:
             raise _too_many(retry)
-    confirm = st.email_verification
+    async with sessionmaker_of(request)() as s:
+        confirm = await mailer.codes_required(s)
     if confirm:
         await _limit_codes(request, svc.normalize_email(body.email))
     async with transaction(request) as s:
@@ -143,7 +146,9 @@ async def verify_email(body: VerifyEmailIn, request: Request) -> None:
 
 @router.post("/verify-email/resend", status_code=status.HTTP_204_NO_CONTENT)
 async def resend_code(body: ResendCodeIn, request: Request) -> None:
-    if not get_settings().email_verification:
+    async with sessionmaker_of(request)() as s:
+        confirm = await mailer.codes_required(s)
+    if not confirm:
         raise ApiError(409, "VERIFICATION_OFF", "no confirmation is needed; sign in")
     email = svc.normalize_email(body.email)
     code = None

@@ -12,6 +12,7 @@ import { useTrading } from "../store/trading";
 import { useUi, type Page } from "../store/ui";
 import { Icon, type IconName } from "./Icon";
 import { NoticeBell } from "./Notices";
+import { ChatButton } from "./SupportChat";
 
 const PAGES: [Page, string, IconName][] = [
   ["dashboard", "Dashboard", "grid"], ["trade", "Trade", "chart"], ["orders", "Orders", "list"],
@@ -74,6 +75,7 @@ export default function TopBar() {
           {/* a good connection needs no words; a bad one does */}
           <span className={connected ? "sr-only" : "text-warn"}>{link}</span>
         </span>
+        <ChatButton />
         <NoticeBell />
         <ThemeToggle />
         <ProfileMenu />
