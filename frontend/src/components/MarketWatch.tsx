@@ -4,6 +4,7 @@ import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
 import { useWatch } from "../store/watch";
+import Featured from "./Featured";
 import { Icon } from "./Icon";
 
 const flash = (d: number) => (d > 0 ? "flash-up" : d < 0 ? "flash-down" : "");
@@ -20,11 +21,12 @@ export default function MarketWatch() {
 
   return (
     <div className="flex h-full flex-col bg-panel">
+      <Featured editing={editing} />
       <div className="flex shrink-0 gap-1.5 border-b border-line p-2">
         <input className="field" type="search" aria-label="Search symbols" placeholder="Search symbols…"
           value={search} onChange={(e) => setSearch(e.target.value)} />
         <button type="button" className={`btn shrink-0 ${editing ? "border-accent bg-accent/15" : ""}`} aria-pressed={editing}
-          title="Delete and arrange symbols" onClick={() => { setEditing(!editing); setSearch(""); }}>
+          title="Change pinned symbols, delete and arrange" onClick={() => { setEditing(!editing); setSearch(""); }}>
           {editing ? "Done" : "Edit"}
         </button>
       </div>

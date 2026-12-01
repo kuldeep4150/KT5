@@ -1,11 +1,10 @@
-/* Two price tiles at the left of the top bar, and the small list for choosing them. */
-import { useEffect, useRef, useState } from "react";
+/* Two pinned symbols above the Market Watch search. Edit mode changes which two they are. */
+import { useState } from "react";
 import { featuredSymbols } from "../lib/name";
 import { dayChange } from "../lib/watch";
 import { useMarket } from "../store/market";
 import { useUi } from "../store/ui";
 import { useWatch } from "../store/watch";
-import { Icon } from "./Icon";
 
 const KEY = "kt5.featured"; // kept in this browser only
 
@@ -18,19 +17,10 @@ function stored(): string[] {
   }
 }
 
-export default function Featured() {
+export default function Featured({ editing }: { editing: boolean }) {
   const symbols = useMarket((s) => s.symbols);
   const [chosen, setChosen] = useState(stored);
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
   const shown = featuredSymbols(chosen, symbols);
-
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener("mousedown", outside);
-    return () => window.removeEventListener("mousedown", outside);
-  }, [open]);
 
   const pick = (place: number, symbol: string) => {
     const next = [...shown];
@@ -45,37 +35,35 @@ export default function Featured() {
 
   if (!shown.length) return null;
   return (
-    <span ref={box} className="relative hidden items-center gap-2 min-[1500px]:flex">
-      {shown.map((s) => <Tile key={s} symbol={s} />)}
-      <button className="rounded p-1 text-muted hover:text-ink" aria-label="Choose the featured symbols" aria-expanded={open}
-        onClick={() => setOpen(!open)}><Icon name="down" /></button>
-      {open && (
-        <div className="absolute left-0 top-14 w-56 space-y-2 rounded-lg border border-line bg-panel p-3 shadow-2xl">
-          {shown.map((s, i) => (
-            <label key={i} className="block"><span className="mb-1 block text-muted">{i ? "Second" : "First"} symbol</span>
-              <select className="field" value={s} onChange={(e) => pick(i, e.target.value)}>
-                {symbols.filter((x) => x === s || !shown.includes(x)).map((x) => <option key={x}>{x}</option>)}
-              </select>
-            </label>
-          ))}
-        </div>
-      )}
-    </span>
+    <div role="group" aria-label="Pinned symbols" className="grid shrink-0 grid-cols-2 gap-1.5 px-2 pt-2">
+      {shown.map((s, i) => editing ? (
+        <label key={i} className="block min-w-0">
+          <span className="mb-0.5 block text-[11px] text-muted">📌 Pin {i + 1}</span>
+          <select className="field" value={s} onChange={(e) => pick(i, e.target.value)}>
+            {symbols.filter((x) => x === s || !shown.includes(x)).map((x) => <option key={x}>{x}</option>)}
+          </select>
+        </label>
+      ) : <Tile key={s} symbol={s} />)}
+    </div>
   );
 }
 
-function Tile({ symbol }: { symbol: string }) {
-  const q = useMarket((s) => s.quotes[symbol]);
-  const digits = useMarket((s) => s.specs[symbol]?.digits ?? 5);
-  const ref = useWatch((s) => s.closes[symbol]);
+function Tile({ symbol: s }: { symbol: string }) {
+  const q = useMarket((st) => st.quotes[s]);
+  const digits = useMarket((st) => st.specs[s]?.digits ?? 5);
+  const selected = useMarket((st) => st.selected === s);
+  const ref = useWatch((st) => st.closes[s]);
   const change = dayChange(q?.b, ref, digits);
   const tone = !change || change.dir === 0 ? "text-muted" : change.dir > 0 ? "text-up" : "text-down";
   return (
-    <button className="w-40 rounded-md bg-white/5 px-2.5 py-1 text-left hover:bg-raised"
-      onClick={() => { useMarket.getState().select(symbol); useUi.getState().setPage("trade"); }}>
-      <span className="flex justify-between gap-2"><b>{symbol}</b><b className={tone}>{change?.diff ?? "—"}</b></span>
-      <span className="flex justify-between gap-2"><span className={q?.st === "OK" ? "" : "text-muted"}>{q?.b ?? "—"}</span>
-        <span className={`text-[11px] ${tone}`}>{change ? `(${change.percent})` : ""}</span></span>
+    <button type="button" data-pinned={s} aria-current={selected || undefined}
+      className={`min-w-0 rounded-md border px-2 py-1 text-left hover:bg-raised ${selected ? "border-accent bg-raised" : "border-line"}`}
+      onClick={() => useMarket.getState().select(s)} onDoubleClick={() => useUi.getState().openOrder(s)}>
+      <span className="flex items-baseline justify-between gap-1">
+        <b className="truncate text-[13px]">{s}</b>
+        <span className={`shrink-0 text-[11px] ${tone}`}>{change?.percent ?? "—"}</span>
+      </span>
+      <span className={`block truncate text-[13px] ${q?.st === "OK" ? tone : "text-muted"}`}>{q?.b ?? "—"}</span>
     </button>
   );
 }

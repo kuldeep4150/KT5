@@ -7,7 +7,7 @@ export function initials(name: string | null | undefined): string {
   return (first + last).toUpperCase();
 }
 
-/** The two symbols shown in the top bar: the chosen ones while tradable, else sensible ones. */
+/** The two symbols pinned in Market Watch:the chosen ones while tradable, else sensible ones. */
 export function featuredSymbols(chosen: string[], tradable: string[]): string[] {
   const picked: string[] = [];
   for (const s of [...chosen, "XAUUSD", "BTCUST", ...tradable]) {
