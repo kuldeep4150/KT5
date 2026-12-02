@@ -13,7 +13,9 @@ const tone = (d: number) => (d > 0 ? "text-up" : d < 0 ? "text-down" : "text-ink
 export default function MarketWatch() {
   const symbols = useMarket((s) => s.symbols);
   const specs = useMarket((s) => s.specs);
-  const { main, lists, active, show, add, restore } = useWatch();
+  const { main, lists, active, show, add, restore, relocate } = useWatch();
+  const [drag, setDrag] = useState<string | null>(null); // the symbol being dragged
+  const [over, setOver] = useState<string | null>(null); // the symbol it is hovering over
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(false);
   const shown = visibleSymbols(symbols, { main, lists }, active, search, (s) => specs[s]?.description ?? "");
@@ -32,7 +34,14 @@ export default function MarketWatch() {
       </div>
       <ul className="min-h-0 flex-1 overflow-auto" aria-label="Market Watch">
         {shown.map((s, i) => <Row key={s} symbol={s} editing={editing && !search}
-          first={i === 0} last={i === shown.length - 1} />)}
+          first={i === 0} last={i === shown.length - 1}
+          dnd={search ? undefined : {
+            over: over === s && drag !== null && drag !== s,
+            start: () => setDrag(s),
+            enter: () => setOver(s),
+            drop: () => { if (drag) relocate(symbols, active, drag, s); setDrag(null); setOver(null); },
+            end: () => { setDrag(null); setOver(null); },
+          }} />)}
         {shown.length === 0 && (
           <li className="p-4 text-center text-muted">
             {search ? "No symbol matches" : symbols.length ? "This list is empty. Add a symbol below." : "No symbols"}
@@ -62,7 +71,9 @@ export default function MarketWatch() {
   );
 }
 
-function Row({ symbol: s, editing, first, last }: { symbol: string; editing: boolean; first: boolean; last: boolean }) {
+interface Dnd { over: boolean; start(): void; enter(): void; drop(): void; end(): void }
+
+function Row({ symbol: s, editing, first, last, dnd }: { symbol: string; editing: boolean; first: boolean; last: boolean; dnd?: Dnd }) {
   const q = useMarket((st) => st.quotes[s]);
   const spec = useMarket((st) => st.specs[s]);
   const selected = useMarket((st) => st.selected === s);
@@ -78,7 +89,12 @@ function Row({ symbol: s, editing, first, last }: { symbol: string; editing: boo
 
   return (
     <li data-symbol={s} onClick={() => select(s)} onDoubleClick={() => openOrder(s)} aria-current={selected || undefined}
-      className={`group cursor-pointer border-b border-line/60 px-2.5 py-1.5 ${selected ? "bg-raised" : "hover:bg-raised/60"}`}>
+      draggable={!!dnd} title={dnd ? "Drag to move this symbol up or down" : undefined}
+      onDragStart={(e) => { if (!dnd) return; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s); dnd.start(); }}
+      onDragOver={(e) => { if (!dnd) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; dnd.enter(); }}
+      onDrop={(e) => { if (!dnd) return; e.preventDefault(); dnd.drop(); }}
+      onDragEnd={() => dnd?.end()}
+      className={`group cursor-pointer border-b border-line/60 px-2.5 py-1.5 ${selected ? "bg-raised" : "hover:bg-raised/60"} ${dnd?.over ? "border-t-2 border-t-accent" : ""}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <button className="text-[13px] font-semibold" onClick={() => select(s)}>{s}</button>
