@@ -55,6 +55,7 @@ class AssetClass(StrEnum):
     INDEX = "INDEX"
     COMMODITY = "COMMODITY"
     CRYPTO = "CRYPTO"
+    STOCK = "STOCK"
 
 
 class MarginCalcMode(StrEnum):
