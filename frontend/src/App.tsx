@@ -27,6 +27,8 @@ import { resetSession } from "./store/session";
 import { useMarket } from "./store/market";
 import { useTrading } from "./store/trading";
 import { useUi } from "./store/ui";
+import MobileApp from "./mobile/MobileApp";
+import { useIsMobile } from "./mobile/useIsMobile";
 import { QuoteSocket } from "./ws/quotes";
 
 const POLL_MS = 1000;
@@ -65,6 +67,7 @@ function SignedIn() {
 }
 
 function Terminal() {
+  const mobile = useIsMobile();
   const login = useTrading((s) => s.login);
   const page = useUi((s) => s.page);
   const { watch, tools } = useLayout();
@@ -130,6 +133,20 @@ function Terminal() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  if (mobile) {
+    return (
+      <>
+        <MobileApp />
+        <OrderModal />
+        <AlertDialog />
+        <Toasts />
+        <SupportChat />
+        <ModifyPositionDialog />
+        <ModifyOrderDialog />
+      </>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col overflow-y-auto md:overflow-hidden">

@@ -74,3 +74,6 @@ body { font-size: 12px; font-variant-numeric: tabular-nums; }
 .ticker { display: flex; width: max-content; animation: ticker 60s linear infinite; }
 .ticker:hover, .ticker:focus-within { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ticker { animation: none; } }
+
+/* phones: 16px fields stop iPhone Safari zooming in when a field is tapped */
+@media (max-width: 767px) { input, select, textarea { font-size: 16px; } }
