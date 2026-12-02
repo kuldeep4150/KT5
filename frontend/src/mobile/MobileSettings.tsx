@@ -1,5 +1,6 @@
 /* Settings screen: accounts, new account, display currency, look, security and sign-out. */
 import { isStaff } from "../admin/forms";
+import Logo from "../components/Logo";
 import { api } from "../api/client";
 import { unit } from "../lib/currency";
 import { initials } from "../lib/name";
@@ -29,6 +30,7 @@ export default function MobileSettings() {
 
   return (
     <div className="h-full space-y-4 overflow-auto bg-bg p-3">
+      <div className="flex justify-center pt-1"><Logo height={48} className="px-4" /></div>
       <div className="flex items-center gap-3 rounded-xl border border-line bg-panel p-3">
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-base font-bold text-white">{initials(me?.full_name)}</span>
         <div className="min-w-0">
