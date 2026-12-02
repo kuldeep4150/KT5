@@ -10,6 +10,7 @@ import { useLoad } from "./common";
 import { canWrite } from "./forms";
 import Overview from "./Overview";
 import Support, { type Threads } from "./Support";
+import Logo from "../components/Logo";
 import { Groups, Symbols } from "./Settings";
 import { Audit, Bridge } from "./System";
 import Withdrawals from "./Withdrawals";
@@ -24,7 +25,7 @@ export default function AdminApp() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-1.5">
-        <strong className="text-sm">KT5 Back office</strong>
+        <Logo height={22} /><strong className="text-sm">Back office</strong>
         <nav role="tablist" className="flex flex-wrap">
           {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? "tab-on" : ""}`} onClick={() => setTab(t)}>
             {t}{t === "Support" && waiting > 0 && <span className="ml-1 rounded-full bg-sell px-1.5 text-[10px] font-bold text-white">{waiting}</span>}
