@@ -4,6 +4,7 @@ Rates come from the live feed's RAW mid prices (before markup): conversion
 values the house's own exposure, so it shouldn't carry the client spread.
 Resolution order for 1 unit of A in B:
   A == B                -> 1
+  USD <-> INR           -> fixed 100 rupees per dollar (never from a feed)
   pair A/B (base A)     -> mid
   pair B/A              -> 1 / mid
   via USD               -> (A in USD) * (USD in B)
@@ -21,6 +22,8 @@ from app.finance.money import USC_PER_USD
 
 USD = "USD"
 USC = "USC"
+INR = "INR"
+INR_PER_USD = Decimal(100)  # fixed house rate: 1 USD = 100 INR, always (no live quote is used)
 _TWO = Decimal(2)
 
 
@@ -34,6 +37,10 @@ def rate(src: RateSource, from_ccy: str, to_ccy: str) -> Decimal | None:
     """How many `to_ccy` one `from_ccy` is worth."""
     if from_ccy == to_ccy:
         return Decimal(1)
+    if (from_ccy, to_ccy) == (USD, INR):
+        return INR_PER_USD
+    if (from_ccy, to_ccy) == (INR, USD):
+        return Decimal(1) / INR_PER_USD
     if to_ccy == USC:
         r = rate(src, from_ccy, USD)
         return None if r is None else r * USC_PER_USD
