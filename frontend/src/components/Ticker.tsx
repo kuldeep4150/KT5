@@ -21,10 +21,11 @@ export default function Ticker() {
     return () => clearInterval(timer);
   }, [list, loadCloses]);
 
+  // a steady speed however many symbols there are: about 3 seconds per symbol
   if (!symbols.length) return null;
   return (
     <div className="shrink-0 overflow-hidden border-b border-line bg-panel" aria-label="Price ticker">
-      <div className="ticker">
+      <div className="ticker" style={{ animationDuration: `${Math.max(40, symbols.length * 3)}s` }}>
         {[0, 1].map((half) => (
           // the second half is the seamless repeat: hidden from keyboards and screen readers
           <div key={half} className="flex" aria-hidden={half === 1}>
