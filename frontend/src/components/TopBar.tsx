@@ -12,6 +12,7 @@ import { useTheme } from "../store/theme";
 import { useTrading } from "../store/trading";
 import { useUi, type Page } from "../store/ui";
 import { Icon, type IconName } from "./Icon";
+import Logo from "./Logo";
 import { NoticeBell } from "./Notices";
 import { ChatButton } from "./SupportChat";
 
@@ -34,7 +35,7 @@ export default function TopBar() {
 
   return (
     <header className="topbar relative z-30 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5">
-      <strong className="rounded bg-accent px-2.5 py-2 text-sm text-white">KT5</strong>
+      <Logo height={26} />
       <select className="field w-auto py-1.5" aria-label="Active account" value={login ?? ""}
         onChange={(e) => switchAccount(Number(e.target.value))}>
         {accounts.length === 0 && <option value="">No account</option>}
