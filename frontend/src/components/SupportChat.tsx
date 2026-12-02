@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSupport } from "../store/support";
 import { Icon } from "./Icon";
+import Logo from "./Logo";
 
 const WHO = { CLIENT: "You", BOT: "KT5 Assistant", STAFF: "Support team" };
 const time = (iso: string) => new Date(iso).toISOString().slice(5, 16).replace("T", " ");
@@ -45,9 +46,9 @@ export function SupportChat() {
     <section role="dialog" aria-label="Support chat"
       className="fixed inset-x-2 bottom-2 top-16 z-40 flex flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl sm:inset-x-auto sm:right-3 sm:top-auto sm:h-[32rem] sm:max-h-[80vh] sm:w-96">
       <div className="flex items-center gap-3 bg-accent px-4 py-3 text-white">
-        <Icon name="chat" size={22} />
+        <Logo height={22} />
         <div className="min-w-0 flex-1">
-          <b className="block text-sm">KT5 Support</b>
+          <b className="block text-sm">Support</b>
           <span className="text-[11px] opacity-90">{chat?.waiting ? "Waiting for our team" : chat?.with_staff ? "Chatting with our team" : "Assistant answers at once"}</span>
         </div>
         <button className="rounded p-1.5 hover:bg-white/15 disabled:opacity-40" aria-label="Clear chat" title="Clear chat"
