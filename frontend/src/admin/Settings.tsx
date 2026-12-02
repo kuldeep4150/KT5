@@ -77,21 +77,91 @@ function Editor({ title, fields, row, warning, onSave, onClose, whole = false, e
   );
 }
 
+const CATEGORIES: [string, string][] = [
+  ["FOREX", "Forex"], ["METAL", "Metals"], ["INDEX", "Indices"], ["COMMODITY", "Commodities"], ["CRYPTO", "Crypto"], ["STOCK", "Stocks"],
+];
+const MODES = ["FULL", "CLOSE_ONLY", "DISABLED"] as const;
+const MODE_HELP: Record<string, string> = {
+  FULL: "clients can open and close trades",
+  CLOSE_ONLY: "clients can only close existing trades",
+  DISABLED: "clients cannot trade; prices are shown only",
+};
+
 export function Symbols({ writer }: { writer: boolean }) {
   const { data, error, reload } = useLoad<Row[]>("/api/v1/admin/instruments");
   const [edit, setEdit] = useState<Row | null>(null);
+  const [bulk, setBulk] = useState<{ category: string; label: string; mode: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [bulkError, setBulkError] = useState("");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+
+  const groups = CATEGORIES.map(([key, label]) => ({ key, label, rows: (data ?? []).filter((i) => i.asset_class === key) }));
+  const known = new Set(CATEGORIES.map(([k]) => k));
+  const other = (data ?? []).filter((i) => !known.has(i.asset_class));
+  if (other.length) groups.push({ key: "OTHER", label: "Other", rows: other });
+
+  const modeSummary = (rows: Row[]) => {
+    const n: Record<string, number> = {};
+    for (const r of rows) n[r.trade_mode] = (n[r.trade_mode] ?? 0) + 1;
+    return Object.entries(n).map(([m, c]) => `${c} ${m}`).join(" · ");
+  };
+
+  const applyBulk = async () => {
+    if (!bulk) return;
+    const rows = groups.find((g) => g.key === bulk.category)!.rows.filter((r) => r.trade_mode !== bulk.mode);
+    setBusy(true);
+    setBulkError("");
+    const failed: string[] = [];
+    for (const r of rows) {
+      try { await api.patch(`/api/v1/admin/instruments/${r.id}`, { trade_mode: bulk.mode }); }
+      catch (e) { failed.push(`${r.symbol} (${why(e)})`); }
+    }
+    setBusy(false);
+    reload();
+    if (failed.length) setBulkError(`Not changed: ${failed.join("; ")}`);
+    setBulk(null);
+  };
+
   return (
     <Card title="Symbols">
-      <ErrorText text={error} />
-      <Table label="Symbols" head={["Symbol", "Markup", "Min spread", "Mode", "Lots", "Swap L / S", "Stale ms", "Spike %", "Active", ""]}>
-        {data?.map((i) => (
-          <tr key={i.id} className="hover:bg-raised/60"><td className="td"><b>{i.symbol}</b></td><td className="td">{i.spread_markup_points}</td>
-            <td className="td">{i.min_spread_points}</td><td className="td">{i.trade_mode}</td><td className="td">{i.volume_min}–{i.volume_max}</td>
-            <td className="td">{i.swap_long} / {i.swap_short}</td><td className="td">{i.stale_after_ms}</td><td className="td">{i.max_tick_jump_pct}</td>
-            <td className="td">{i.is_active ? "yes" : "no"}</td>
-            <td className="td"><button className="btn py-0" disabled={!writer} aria-label={`Edit ${i.symbol}`} onClick={() => setEdit(i)}>Edit</button></td></tr>
-        ))}
-      </Table>
+      <ErrorText text={error || bulkError} />
+      {groups.filter((g) => g.rows.length > 0).map((g) => (
+        <section key={g.key} aria-label={g.label} className="mb-2 rounded border border-line">
+          <div className="flex flex-wrap items-center gap-2 bg-raised/60 px-3 py-2">
+            <button className="font-semibold" aria-expanded={open[g.key] !== false} onClick={() => setOpen({ ...open, [g.key]: open[g.key] === false })}>
+              {open[g.key] === false ? "▸" : "▾"} {g.label} ({g.rows.length})
+            </button>
+            <span className="text-muted">{modeSummary(g.rows)}</span>
+            <span className="ml-auto flex items-center gap-2">
+              <label className="text-muted" htmlFor={`mode-${g.key}`}>Mode for all {g.label.toLowerCase()}</label>
+              <select id={`mode-${g.key}`} className="field w-auto py-1" disabled={!writer} value=""
+                onChange={(e) => e.target.value && setBulk({ category: g.key, label: g.label, mode: e.target.value })}>
+                <option value="">Set…</option>
+                {MODES.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </span>
+          </div>
+          {open[g.key] !== false && (
+            <Table label={`${g.label} symbols`} head={["Symbol", "Markup", "Min spread", "Mode", "Lots", "Swap L / S", "Stale ms", "Spike %", "Active", ""]}>
+              {g.rows.map((i) => (
+                <tr key={i.id} className="hover:bg-raised/60"><td className="td"><b>{i.symbol}</b></td><td className="td">{i.spread_markup_points}</td>
+                  <td className="td">{i.min_spread_points}</td><td className="td">{i.trade_mode}</td><td className="td">{i.volume_min}–{i.volume_max}</td>
+                  <td className="td">{i.swap_long} / {i.swap_short}</td><td className="td">{i.stale_after_ms}</td><td className="td">{i.max_tick_jump_pct}</td>
+                  <td className="td">{i.is_active ? "yes" : "no"}</td>
+                  <td className="td"><button className="btn py-0" disabled={!writer} aria-label={`Edit ${i.symbol}`} onClick={() => setEdit(i)}>Edit</button></td></tr>
+              ))}
+            </Table>
+          )}
+        </section>
+      ))}
+      {bulk && (
+        <Confirm title={`Set ${bulk.label} to ${bulk.mode}`} busy={busy} onNo={() => setBulk(null)} onYes={() => void applyBulk()}
+          lines={[
+            `${groups.find((g) => g.key === bulk.category)!.rows.length} symbols in ${bulk.label} will be set to ${bulk.mode}: ${MODE_HELP[bulk.mode]}.`,
+            `Now: ${modeSummary(groups.find((g) => g.key === bulk.category)!.rows)}`,
+          ]}
+          warning="Applies to every client within seconds. Open positions stay open. To wind a category down, use CLOSE_ONLY first." />
+      )}
       {edit && <Editor title={`Symbol ${edit.symbol}`} fields={SYMBOL_FIELDS} row={edit} onClose={() => setEdit(null)}
         warning="Applies to every client within seconds (feed settings within 30 s). A wider spread can trigger stop-losses and stop-outs on open positions."
         onSave={async (body) => { await api.patch(`/api/v1/admin/instruments/${edit.id}`, body); reload(); }} />}
