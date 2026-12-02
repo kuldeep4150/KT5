@@ -112,6 +112,7 @@ export default function Login({ onDone }: { onDone(): void }) {
         </section>
 
         <form onSubmit={submit} className="glass order-1 w-full max-w-md justify-self-center space-y-4 rounded-2xl p-6 shadow-2xl sm:p-8 lg:order-2">
+          <div className="flex justify-center"><Logo height={64} className="px-4" /></div>
           <div>
             <h1 className="text-2xl font-bold">{TITLES[mode]}</h1>
             <p className="mt-1 text-[13px] text-muted">{LINES[mode]}</p>
