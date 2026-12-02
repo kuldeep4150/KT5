@@ -94,6 +94,12 @@ export function Symbols({ writer }: { writer: boolean }) {
   const [busy, setBusy] = useState(false);
   const [bulkError, setBulkError] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const accountGroups = useLoad<Row[]>("/api/v1/admin/groups");
+  const [charges, setCharges] = useState<{ category: string; label: string } | null>(null);
+  const [comm, setComm] = useState("");
+  const [swapL, setSwapL] = useState("");
+  const [swapS, setSwapS] = useState("");
+  const [chargeError, setChargeError] = useState("");
 
   const groups = CATEGORIES.map(([key, label]) => ({ key, label, rows: (data ?? []).filter((i) => i.asset_class === key) }));
   const known = new Set(CATEGORIES.map(([k]) => k));
@@ -122,6 +128,44 @@ export function Symbols({ writer }: { writer: boolean }) {
     setBulk(null);
   };
 
+  const num = (v: string, allowNegative: boolean) => (allowNegative ? /^-?\d+(\.\d{1,2})?$/ : /^\d+(\.\d{1,2})?$/).test(v.trim());
+  const openCharges = (category: string, label: string) => { setComm(""); setSwapL(""); setSwapS(""); setChargeError(""); setCharges({ category, label }); };
+  const chargeProblem =
+    (comm.trim() && !num(comm, false) ? "Commission must be a number of 0 or more, up to 2 decimals." : "") ||
+    (swapL.trim() && !num(swapL, true) ? "Swap long must be a number, up to 2 decimals." : "") ||
+    (swapS.trim() && !num(swapS, true) ? "Swap short must be a number, up to 2 decimals." : "") ||
+    (!comm.trim() && !swapL.trim() && !swapS.trim() ? "Fill in at least one box." : "");
+
+  const applyCharges = async () => {
+    if (!charges) return;
+    const rows = groups.find((g) => g.key === charges.category)!.rows;
+    setBusy(true);
+    setChargeError("");
+    const failed: string[] = [];
+    for (const r of rows) {
+      if (swapL.trim() || swapS.trim()) {
+        const body: Row = {};
+        if (swapL.trim()) body.swap_long = swapL.trim();
+        if (swapS.trim()) body.swap_short = swapS.trim();
+        try { await api.patch(`/api/v1/admin/instruments/${r.id}`, body); } catch (e) { failed.push(`${r.symbol} swap (${why(e)})`); }
+      }
+      if (comm.trim()) {
+        for (const g of accountGroups.data ?? []) {
+          const old = (g.overrides as Row[]).find((o) => o.instrument_id === r.id);
+          const body = { enabled: old?.enabled ?? true, spread_markup_points: old?.spread_markup_points ?? null,
+            swap_long: old?.swap_long ?? null, swap_short: old?.swap_short ?? null, commission_per_lot: comm.trim() };
+          try { await api.request("PUT", `/api/v1/admin/groups/${g.id}/symbols/${r.id}`, body); }
+          catch (e) { failed.push(`${r.symbol} commission in ${g.name} (${why(e)})`); }
+        }
+      }
+    }
+    setBusy(false);
+    reload();
+    accountGroups.reload();
+    if (failed.length) { setChargeError(`Not changed: ${failed.join("; ")}`); return; }
+    setCharges(null);
+  };
+
   return (
     <Card title="Symbols">
       <ErrorText text={error || bulkError} />
@@ -133,6 +177,7 @@ export function Symbols({ writer }: { writer: boolean }) {
             </button>
             <span className="text-muted">{modeSummary(g.rows)}</span>
             <span className="ml-auto flex items-center gap-2">
+              <button className="btn py-1" disabled={!writer || !accountGroups.data} onClick={() => openCharges(g.key, g.label)}>Commission and swap…</button>
               <label className="text-muted" htmlFor={`mode-${g.key}`}>Mode for all {g.label.toLowerCase()}</label>
               <select id={`mode-${g.key}`} className="field w-auto py-1" disabled={!writer} value=""
                 onChange={(e) => e.target.value && setBulk({ category: g.key, label: g.label, mode: e.target.value })}>
@@ -154,6 +199,25 @@ export function Symbols({ writer }: { writer: boolean }) {
           )}
         </section>
       ))}
+      {charges && (
+        <Modal title={`Commission and swap for all ${charges.label.toLowerCase()}`} onClose={() => setCharges(null)}>
+          <p className="mb-2 text-muted">Applies to all {groups.find((g) => g.key === charges.category)!.rows.length} symbols in {charges.label}. Leave a box empty to keep its current values.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="col-span-2">Commission per lot (when a trade opens, all account groups)
+              <input className="field mt-1" inputMode="decimal" value={comm} placeholder="e.g. 0" onChange={(e) => setComm(e.target.value)} /></label>
+            <label>Swap long (per night)
+              <input className="field mt-1" inputMode="decimal" value={swapL} placeholder="e.g. 0" onChange={(e) => setSwapL(e.target.value)} /></label>
+            <label>Swap short (per night)
+              <input className="field mt-1" inputMode="decimal" value={swapS} placeholder="e.g. 0" onChange={(e) => setSwapS(e.target.value)} /></label>
+          </div>
+          <ErrorText text={chargeError || chargeProblem} />
+          <p className="mt-2 text-warn">Applies to every client within seconds. Commission is set on each symbol for every account group, so it replaces any symbol commission already set.</p>
+          <div className="mt-3 flex justify-end gap-2">
+            <button className="btn" onClick={() => setCharges(null)}>Cancel</button>
+            <button className="btn-primary" disabled={busy || chargeProblem !== ""} onClick={() => void applyCharges()}>{busy ? "Working…" : "Apply to all"}</button>
+          </div>
+        </Modal>
+      )}
       {bulk && (
         <Confirm title={`Set ${bulk.label} to ${bulk.mode}`} busy={busy} onNo={() => setBulk(null)} onYes={() => void applyBulk()}
           lines={[
