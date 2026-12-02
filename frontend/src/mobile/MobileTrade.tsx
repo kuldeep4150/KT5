@@ -1,0 +1,93 @@
+/* Trade screen: the account's figures, open positions and pending orders as cards. */
+import { signClass } from "../lib/num";
+import { useCash } from "../store/currency";
+import { useMarket } from "../store/market";
+import { useTrading } from "../store/trading";
+import { useUi } from "../store/ui";
+import { ConfirmButton, Rows } from "./parts";
+
+export default function MobileTrade() {
+  const cash = useCash();
+  const login = useTrading((s) => s.login);
+  const accounts = useTrading((s) => s.accounts);
+  const state = useTrading((s) => s.state);
+  const positions = useTrading((s) => s.positions);
+  const orders = useTrading((s) => s.orders);
+  const busy = useTrading((s) => s.busy);
+  const close = useTrading((s) => s.close);
+  const cancel = useTrading((s) => s.cancelOrder);
+  const quotes = useMarket((s) => s.quotes);
+  const account = accounts.find((a) => a.login === login);
+  const level = state?.margin_level;
+
+  return (
+    <div className="h-full space-y-3 overflow-auto bg-bg p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <div className="text-[15px] font-bold">{account ? `Account ${account.login}` : "No account yet"}</div>
+          {account && <div className="text-muted">{account.account_type === "CENT" ? "Cent" : "Standard"} · {cash.unit} · 1:{account.leverage}</div>}
+        </div>
+        <button className="btn-primary px-4 py-2 text-[14px]" disabled={login === null}
+          onClick={() => useUi.getState().openOrder(useMarket.getState().selected, "BUY")}>+ New order</button>
+      </div>
+
+      {state?.margin_call && (
+        <div role="alert" className="rounded-lg bg-warn px-3 py-2 font-bold text-bg">MARGIN CALL {level}%</div>
+      )}
+      {account && !account.trade_allowed && <div className="rounded-lg bg-raised px-3 py-2 text-warn">Trading is disabled on this account</div>}
+
+      <Rows label="Account summary" items={[
+        ["Balance", cash.text(state?.balance)],
+        ["Equity", cash.text(state?.equity)],
+        ["Margin", cash.text(state?.margin)],
+        ["Free margin", cash.text(state?.free_margin), state ? signClass(state.free_margin) : ""],
+        ["Margin level", level ? `${level}%` : "—", state?.margin_call ? "text-warn" : ""],
+        ["Profit / Loss", cash.text(state?.floating), signClass(state?.floating)],
+      ]} />
+      {state && !state.complete && <p className="text-warn">Some positions have no price ({state.unpriced.join(", ")}): totals are partial.</p>}
+
+      <h2 className="pt-1 text-[13px] font-semibold uppercase tracking-wide text-muted">Positions ({positions.length})</h2>
+      <ul className="space-y-2" aria-label="Open positions">
+        {positions.map((p) => (
+          <li key={p.ticket} className="rounded-xl border border-line bg-panel p-3" data-ticket={p.ticket}>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <b className="text-[15px]">{p.symbol}</b>{" "}
+                <span className={`font-semibold ${p.side === "BUY" ? "text-buy" : "text-down"}`}>{p.side.toLowerCase()} {p.volume}</span>
+              </div>
+              <b className={`text-[15px] ${signClass(p.profit)}`}>{cash.text(p.profit)}</b>
+            </div>
+            <div className="mt-0.5 text-[13px]">{p.price_open} → {p.price_current ?? "—"}</div>
+            <div className="text-[11px] text-muted">#{p.ticket} · S/L {p.sl ?? "—"} · T/P {p.tp ?? "—"}{p.swap !== "0.00" ? ` · swap ${cash.text(p.swap)}` : ""}</div>
+            <div className="mt-2 flex gap-2">
+              <button className="btn flex-1 py-2.5 text-[13px]" onClick={() => useUi.getState().editPosition(p.ticket)}>Modify</button>
+              <ConfirmButton label="Close" armed="Tap again to close" disabled={busy[`pos:${p.ticket}`]} onConfirm={() => void close(p)} />
+            </div>
+          </li>
+        ))}
+        {positions.length === 0 && <li className="rounded-xl border border-dashed border-line p-4 text-center text-muted">No open positions</li>}
+      </ul>
+
+      <h2 className="pt-1 text-[13px] font-semibold uppercase tracking-wide text-muted">Pending orders ({orders.length})</h2>
+      <ul className="space-y-2" aria-label="Pending orders">
+        {orders.map((o) => {
+          const market = (o.type.startsWith("BUY") ? quotes[o.symbol]?.a : quotes[o.symbol]?.b) ?? "—";
+          return (
+            <li key={o.ticket} className="rounded-xl border border-line bg-panel p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div><b className="text-[15px]">{o.symbol}</b> <span className="font-semibold">{o.type.replace("_", " ").toLowerCase()} {o.volume_initial}</span></div>
+                <b className="text-[15px]">{o.price_trigger}</b>
+              </div>
+              <div className="text-[11px] text-muted">#{o.ticket} · market {market} · S/L {o.sl ?? "—"} · T/P {o.tp ?? "—"} · {o.time_in_force}</div>
+              <div className="mt-2 flex gap-2">
+                <button className="btn flex-1 py-2.5 text-[13px]" onClick={() => useUi.getState().editPending(o.ticket)}>Modify</button>
+                <ConfirmButton label="Cancel" armed="Tap again to cancel" disabled={busy[`ord:${o.ticket}`]} onConfirm={() => void cancel(o.ticket)} />
+              </div>
+            </li>
+          );
+        })}
+        {orders.length === 0 && <li className="rounded-xl border border-dashed border-line p-4 text-center text-muted">No pending orders</li>}
+      </ul>
+    </div>
+  );
+}
