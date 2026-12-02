@@ -98,7 +98,7 @@ def _row(obj, fields) -> dict:
     return {f: _plain(getattr(obj, f)) for f in fields}
 
 
-INSTRUMENT_FIELDS = ("id", "symbol", "digits", "contract_size", *InstrumentPatch.model_fields)
+INSTRUMENT_FIELDS = ("id", "symbol", "asset_class", "digits", "contract_size", *InstrumentPatch.model_fields)
 GROUP_FIELDS = ("id", "name", "account_type", "currency", "lot_multiplier", *GroupPatch.model_fields)
 LIMIT_FIELDS = ("id", *LimitIn.model_fields)
 
