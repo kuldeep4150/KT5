@@ -1,4 +1,4 @@
-"""Live NIFTY current-month future from Zerodha Kite Connect -> KT5 gateway.
+"""Live NIFTY, BANKNIFTY and MCX gold futures (current contracts) plus Nifty shares from Zerodha Kite Connect -> KT5 gateway.
 
 Speaks KT5 Bridge Protocol v1 (same as bridge_sim.py), so the gateway, charts,
 Market Watch and stale checks work unchanged. Read-only: it never places orders.
@@ -50,15 +50,34 @@ async def read_frame(reader: asyncio.StreamReader) -> dict:
     return orjson.loads(await reader.readexactly(n))
 
 
-def current_contract(kite) -> tuple[int, str]:
-    """Nearest non-expired NIFTY future on NFO -> (instrument_token, tradingsymbol)."""
+# feed symbol (instruments.source_symbol) -> (Kite exchange, Kite name)
+FUTURES = {
+    "NIFTY-I": ("NFO", "NIFTY"),
+    "BANKNIFTY-I": ("NFO", "BANKNIFTY"),
+    "GOLD-I": ("MCX", "GOLD"),
+    "GOLDM-I": ("MCX", "GOLDM"),
+}
+
+
+def current_contracts(kite) -> dict[int, str]:
+    """Nearest non-expired future of each name in FUTURES -> {instrument_token: feed symbol}."""
     today = date.today()
-    futs = [i for i in kite.instruments("NFO")
-            if i["name"] == "NIFTY" and i["instrument_type"] == "FUT" and i["expiry"] >= today]
-    if not futs:
-        raise SystemExit("No NIFTY future found on NFO. Check the Kite login/token.")
-    c = min(futs, key=lambda i: i["expiry"])
-    return c["instrument_token"], c["tradingsymbol"]
+    out: dict[int, str] = {}
+    cache: dict[str, list] = {}
+    for sym, (exchange, name) in FUTURES.items():
+        if exchange not in cache:
+            cache[exchange] = kite.instruments(exchange)
+        futs = [i for i in cache[exchange]
+                if i["name"] == name and i["instrument_type"] == "FUT" and i["expiry"] >= today]
+        if not futs:
+            print(f"WARNING: no {name} future found on {exchange}; {sym} will stay empty.")
+            continue
+        c = min(futs, key=lambda i: i["expiry"])
+        out[c["instrument_token"]] = sym
+        print(f"Feeding {c['tradingsymbol']} (token {c['instrument_token']}) as {sym}")
+    if not out:
+        raise SystemExit("No futures found. Check the Kite login/token.")
+    return out
 
 
 def px(v) -> str:
@@ -92,16 +111,15 @@ async def run(args: argparse.Namespace) -> None:
         raise SystemExit("The saved Kite login is from an earlier day. Run 'Kite login.cmd' again.")
     kite = KiteConnect(api_key=api_key)
     kite.set_access_token(token)
-    inst_token, tsym = current_contract(kite)
-    print(f"Feeding {tsym} (token {inst_token}) as {SYMBOL}")
-    names = {inst_token: SYMBOL}
+    names = current_contracts(kite)
+    n_futures = len(names)
     stocks_file = SAVED.parent / "kite_stocks.txt"
     if stocks_file.is_file():
         want = set(stocks_file.read_text().split())
         for i in kite.instruments("NSE"):
             if i["tradingsymbol"] in want and i["instrument_type"] == "EQ":
                 names[i["instrument_token"]] = i["tradingsymbol"]
-        print(f"Feeding {len(names) - 1} shares")
+        print(f"Feeding {len(names) - n_futures} shares")
     tokens = list(names)
 
     loop = asyncio.get_running_loop()
