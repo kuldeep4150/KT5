@@ -11,11 +11,11 @@ function stored(): { mode: Mode; accent: Accent } {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null");
     return {
-      mode: v?.mode === "dark" ? "dark" : "light",
+      mode: v?.mode === "light" ? "light" : "dark", // dark unless the viewer chose light
       accent: ACCENTS.includes(v?.accent) ? v.accent : "blue",
     };
   } catch {
-    return { mode: "light", accent: "blue" };
+    return { mode: "dark", accent: "blue" };
   }
 }
 
