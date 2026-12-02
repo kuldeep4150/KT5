@@ -3,6 +3,7 @@ import { api, ApiError } from "../api/client";
 import { mobileProblem } from "../lib/signup";
 import { AuthChart, AuthFeatures, AuthTicker, useQuotes } from "./AuthMarket";
 import { Icon, type IconName } from "./Icon";
+import Logo from "./Logo";
 
 const why = (e: unknown) => (e instanceof ApiError ? e.message.replace(/^Value error, /, "") : String(e));
 const TITLES = { login: "Welcome back", register: "Open your account", verify: "Check your email" };
@@ -89,8 +90,8 @@ export default function Login({ onDone }: { onDone(): void }) {
     <div className="authpage flex h-full flex-col overflow-auto">
       <AuthTicker quotes={quotes} />
       <header className="flex items-center gap-3 px-5 py-4 lg:px-10">
-        <span className="brand-gradient flex h-11 w-11 items-center justify-center rounded-xl text-base font-extrabold text-white">KT5</span>
-        <span className="text-lg font-bold">KT5 <span className="font-normal text-muted">Web Terminal</span></span>
+        <Logo height={44} />
+        <span className="hidden text-lg font-bold sm:inline"><span className="font-normal text-muted">Web Terminal</span></span>
       </header>
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 content-center items-center gap-8 px-5 pb-6 lg:grid-cols-[1.25fr_1fr] lg:px-10">
