@@ -70,6 +70,19 @@ export function move(all: string[], w: Watchlists, active: number, symbol: strin
   return { ...w, main: { ...w.main, order: swap(full) } };
 }
 
+/** Drop a symbol where another one is: it takes that place and the others make room. */
+export function relocate(all: string[], w: Watchlists, active: number, symbol: string, target: string): Watchlists {
+  const shown = members(all, w, active);
+  const from = shown.indexOf(symbol);
+  const to = shown.indexOf(target);
+  if (from < 0 || to < 0 || from === to) return w;
+  const next = shown.filter((s) => s !== symbol);
+  next.splice(to, 0, symbol);
+  // symbols this account can't trade (or that are hidden) keep their place after the visible ones
+  if (active > 0) return withList(w, active, (l) => [...next, ...l.filter((s) => !next.includes(s))]);
+  return { ...w, main: { ...w.main, order: [...next, ...w.main.order.filter((s) => !next.includes(s))] } };
+}
+
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === "string"))] : [];
 
