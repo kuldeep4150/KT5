@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import Chart from "../components/Chart";
 import { Icon, type IconName } from "../components/Icon";
+import Logo from "../components/Logo";
 import MarketWatch from "../components/MarketWatch";
 import { NoticeBell } from "../components/Notices";
 import { FundsPage } from "../components/Pages";
@@ -45,7 +46,7 @@ export default function MobileApp() {
   return (
     <div className="flex h-[100dvh] flex-col bg-bg text-ink" style={{ paddingTop: "env(safe-area-inset-top)" }}>
       <header className="topbar flex shrink-0 items-center gap-2 px-3 py-2">
-        <strong className="rounded bg-accent px-2 py-1.5 text-sm text-white">KT5</strong>
+        <Logo height={20} />
         <div role="tablist" aria-label="Section" className="flex flex-1 rounded-lg bg-white/10 p-0.5">
           {([["platform", "Trading Platform"], ["portal", "Client Portal"]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={mode === id} onClick={() => setMode(id)}
