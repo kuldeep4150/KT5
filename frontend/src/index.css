@@ -75,5 +75,13 @@ body { font-size: 12px; font-variant-numeric: tabular-nums; }
 .ticker:hover, .ticker:focus-within { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .ticker { animation: none; } }
 
-/* phones: 16px fields stop iPhone Safari zooming in when a field is tapped */
-@media (max-width: 767px) { input, select, textarea { font-size: 16px; } }
+/* phones: the page is fixed to the screen. It never scrolls, bounces or zooms; only the lists inside it scroll. */
+@media (max-width: 767px) {
+  input, select, textarea { font-size: 16px; }
+  html, body { position: fixed; inset: 0; width: 100%; overflow: hidden; overscroll-behavior: none;
+    touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  #root { height: 100%; overflow: hidden; }
+  main, [aria-label="Market Watch"], .overflow-auto { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  button, nav, header { -webkit-user-select: none; user-select: none; }
+  .btn { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+}
