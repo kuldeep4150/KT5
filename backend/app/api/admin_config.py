@@ -60,8 +60,8 @@ class InstrumentPatch(_In):
 
 
 class GroupPatch(_In):
-    default_leverage: int | None = Field(default=None, ge=1, le=3000)
-    max_leverage: int | None = Field(default=None, ge=1, le=3000)
+    default_leverage: int | None = Field(default=None, ge=1, le=2000)
+    max_leverage: int | None = Field(default=None, ge=1, le=2000)
     margin_call_level: Decimal | None = Field(default=None, gt=0, le=1000, max_digits=8, decimal_places=2)
     stop_out_level: Decimal | None = Field(default=None, ge=0, le=1000, max_digits=8, decimal_places=2)
     commission_per_lot: Decimal | None = Field(default=None, ge=0, le=10_000, max_digits=9, decimal_places=2)
