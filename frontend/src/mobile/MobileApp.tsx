@@ -47,7 +47,7 @@ export default function MobileApp() {
   return (
     <div className="flex h-[100dvh] flex-col bg-bg text-ink" style={{ paddingTop: "env(safe-area-inset-top)" }}>
       <header className="topbar flex shrink-0 items-center gap-2 px-2.5 py-1.5">
-        <Logo height={20} />
+        <Logo height={20} surface="dark" />
         <div role="tablist" aria-label="Section" className="flex flex-1 rounded-lg bg-white/10 p-0.5">
           {([["platform", "Trading Platform"], ["portal", "Client Portal"]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={mode === id} onClick={() => setMode(id)}
