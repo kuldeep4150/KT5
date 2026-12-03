@@ -22,11 +22,11 @@ export function ConfirmButton({ label, armed: armedLabel, onConfirm, disabled, t
 /** One label and value per line, as the MetaTrader phone app lists account figures. */
 export function Rows({ label, items }: { label: string; items: [string, string, string?][] }) {
   return (
-    <dl className="divide-y divide-line/60 rounded-xl border border-line bg-panel px-3" aria-label={label}>
+    <dl className="divide-y divide-line/40 rounded-lg border border-line bg-panel px-2.5" aria-label={label}>
       {items.map(([k, v, cls]) => (
-        <div key={k} className="flex items-baseline justify-between gap-3 py-2.5">
-          <dt className="text-[14px]">{k}</dt>
-          <dd className={`text-[15px] font-semibold ${cls ?? ""}`}>{v}</dd>
+        <div key={k} className="flex items-baseline justify-between gap-3 py-1">
+          <dt className="text-[13px]">{k}</dt>
+          <dd className={`text-[13px] font-semibold ${cls ?? ""}`}>{v}</dd>
         </div>
       ))}
     </dl>
@@ -34,3 +34,6 @@ export function Rows({ label, items }: { label: string; items: [string, string, 
 }
 
 export const utc = (iso: string) => new Date(iso).toISOString().slice(0, 16).replace("T", " ");
+
+/** "2026.11.30 06:09:06" in UTC, the way MetaTrader lists times. */
+export const stamp = (iso: string) => new Date(iso).toISOString().slice(0, 19).replace("T", " ").replace(/-/g, ".");
