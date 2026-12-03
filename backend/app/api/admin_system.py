@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import func, select, text
+from sqlalchemy import case, func, select, text, true
 
 from app.api.deps import STAFF_READ, require_roles, sessionmaker_of
 from app.core.config import get_settings
-from app.models import AuditLog, BridgeEvent, BridgeSource, Instrument, Position, TradingAccount, User
+from app.models import AuditLog, BridgeEvent, BridgeSource, Deal, Instrument, Position, TradingAccount, User
 from app.models.enums import BridgeStatus, PositionStatus
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin-system"])
@@ -35,6 +36,51 @@ async def overview(request: Request, _: User = Depends(require_roles(*STAFF_READ
             "client_funds": [{"currency": c.value, "balance": str(b), "credit": str(cr)} for c, b, cr in client],
             "house": [{"currency": r.currency, "purpose": r.purpose, "kind": r.kind, "balance": str(r.balance)}
                       for r in house]}
+
+
+def _usd(value: Decimal, currency: object) -> Decimal:
+    """Cent accounts (USC) count a hundred cents to the dollar: everything here is added up in USD."""
+    return Decimal(value) / 100 if str(getattr(currency, "value", currency)) == "USC" else Decimal(value)
+
+
+@router.get("/performance")
+async def performance(request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> dict:
+    """How the clients are doing, in USD: the running (floating) result of open positions right now,
+    and the realized result of closed trades for today, 7 days, 30 days and all time.
+    B-book: what clients win the house loses and the other way round; commission is the house's income."""
+    now = datetime.now(UTC)
+    cuts = {"today": now.replace(hour=0, minute=0, second=0, microsecond=0), "week": now - timedelta(days=7),
+            "month": now - timedelta(days=30), "all": None}
+    cols = []
+    for cut in cuts.values():
+        cond = true() if cut is None else Deal.executed_at >= cut
+        cols += [func.coalesce(func.sum(case((cond, f), else_=0)), 0) for f in (Deal.profit, Deal.swap, Deal.commission)]
+    async with sessionmaker_of(request)() as s:
+        rows = (await s.execute(select(TradingAccount.currency, *cols).select_from(Deal)
+                                .join(TradingAccount, TradingAccount.login == Deal.account_login)
+                                .group_by(TradingAccount.currency))).all()
+    realized = []
+    for i, name in enumerate(cuts):
+        profit = swap = commission = Decimal(0)
+        for row in rows:
+            profit += _usd(row[1 + 3 * i], row[0])
+            swap += _usd(row[2 + 3 * i], row[0])
+            commission += _usd(row[3 + 3 * i], row[0])
+        client_net = profit + swap - commission
+        realized.append({"period": name, "profit": f"{profit:.2f}", "swap": f"{swap:.2f}", "commission": f"{commission:.2f}",
+                         "client_net": f"{client_net:.2f}", "house_result": f"{-client_net:.2f}"})
+    risk = getattr(request.app.state, "risk", None)
+    running = Decimal(0)
+    winning = losing = 0
+    if risk is not None:
+        for r in await risk.scan():
+            value = _usd(r.state.floating + r.state.swap, r.state.currency)
+            running += value
+            winning += value > 0
+            losing += value < 0
+    return {"running": {"clients": f"{running:.2f}", "house": f"{-running:.2f}", "winning_accounts": winning,
+                        "losing_accounts": losing, "available": risk is not None},
+            "realized": realized}
 
 
 @router.get("/bridge")
