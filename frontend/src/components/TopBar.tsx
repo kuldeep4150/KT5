@@ -5,7 +5,7 @@ import { isStaff } from "../admin/forms";
 import { api } from "../api/client";
 import { initials } from "../lib/name";
 import { unit } from "../lib/currency";
-import { useCash, useCurrency } from "../store/currency";
+import { useCash } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useSession } from "../store/me";
 import { useTheme } from "../store/theme";
@@ -26,7 +26,6 @@ export default function TopBar() {
   const page = useUi((s) => s.page);
   const { accounts, login, state, online, switchAccount, openAccount } = useTrading();
   const cash = useCash();
-  const setInr = useCurrency((s) => s.setInr);
   const feed = useMarket((s) => s.feed);
   const ping = useMarket((s) => s.pingMs);
   const selected = useMarket((s) => s.selected);
@@ -47,16 +46,6 @@ export default function TopBar() {
           </option>
         ))}
       </select>
-      {account && (
-        <div role="group" aria-label="Show account money in" className="flex rounded-md bg-white/5 p-0.5" title="Display only: 1 USD = 100 INR. Your wallet stays in USD.">
-          {([false, true] as const).map((v) => (
-            <button key={String(v)} aria-pressed={cash.inr === v} onClick={() => setInr(v)}
-              className={`rounded px-2.5 py-1 text-[12px] font-semibold ${cash.inr === v ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>
-              {v ? "INR" : account.currency}
-            </button>
-          ))}
-        </div>
-      )}
       {accounts.length === 0 && (
         <>
           <button className="btn" onClick={() => openAccount("STANDARD")}>Open Standard</button>
