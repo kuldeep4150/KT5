@@ -46,7 +46,7 @@ export function SupportChat() {
     <section role="dialog" aria-label="Support chat"
       className="fixed inset-x-2 bottom-2 top-16 z-40 flex flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl sm:inset-x-auto sm:right-3 sm:top-auto sm:h-[32rem] sm:max-h-[80vh] sm:w-96">
       <div className="flex items-center gap-3 bg-accent px-4 py-3 text-white">
-        <Logo height={22} />
+        <Logo height={22} surface="dark" />
         <div className="min-w-0 flex-1">
           <b className="block text-sm">Support</b>
           <span className="text-[11px] opacity-90">{chat?.waiting ? "Waiting for our team" : chat?.with_staff ? "Chatting with our team" : "Assistant answers at once"}</span>
