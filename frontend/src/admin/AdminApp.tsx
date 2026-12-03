@@ -9,13 +9,14 @@ import Ledgers from "./Ledgers";
 import { useLoad } from "./common";
 import { canWrite } from "./forms";
 import Overview from "./Overview";
+import Positions from "./Positions";
 import Support, { type Threads } from "./Support";
 import Logo from "../components/Logo";
 import { Groups, Symbols } from "./Settings";
 import { Audit, Bridge } from "./System";
 import Withdrawals from "./Withdrawals";
 
-const TABS = ["Overview", "Clients", "Deposits", "Withdrawals", "Support", "Ledgers", "Symbols", "Groups & limits", "Price feed", "Email", "Audit"] as const;
+const TABS = ["Overview", "Positions", "Clients", "Deposits", "Withdrawals", "Support", "Ledgers", "Symbols", "Groups & limits", "Price feed", "Email", "Audit"] as const;
 
 export default function AdminApp() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
@@ -40,6 +41,7 @@ export default function AdminApp() {
       </header>
       <main className="min-h-0 flex-1 overflow-auto p-3">
         {tab === "Overview" && <Overview />}
+        {tab === "Positions" && <Positions />}
         {tab === "Clients" && <Clients writer={writer} role={me.role} />}
         {tab === "Deposits" && <Deposits writer={writer} role={me.role} />}
         {tab === "Withdrawals" && <Withdrawals writer={writer} />}
