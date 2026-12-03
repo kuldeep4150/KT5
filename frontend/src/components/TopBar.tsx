@@ -35,7 +35,7 @@ export default function TopBar() {
 
   return (
     <header className="topbar relative z-30 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5">
-      <Logo height={26} surface="dark" />
+      <Logo height={40} surface="dark" />
       <MarketSwitch />
       <select className="field w-auto py-1.5" aria-label="Active account" value={login ?? ""}
         onChange={(e) => switchAccount(Number(e.target.value))}>
