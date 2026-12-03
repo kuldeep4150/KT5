@@ -169,7 +169,7 @@ export default function MobileHistory() {
             ["Swap", cash.text(sum.swap), signClass(sum.swap)],
             ["Commission", cash.text(sum.commission), signClass(sum.commission)],
             ["Balance", cash.text(balance)],
-            ...(credit && !D(credit).isZero() ? [["Credit", cash.text(credit)] as [string, string]] : []),
+            ["Credit", cash.text(credit)],
           ]} />
         </div>
       </div>
