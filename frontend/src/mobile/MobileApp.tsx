@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import Chart from "../components/Chart";
 import { Icon, type IconName } from "../components/Icon";
 import Logo from "../components/Logo";
+import MarketSwitch from "../components/MarketSwitch";
 import MarketWatch from "../components/MarketWatch";
 import { NoticeBell } from "../components/Notices";
 import { FundsPage } from "../components/Pages";
@@ -57,6 +58,10 @@ export default function MobileApp() {
           className={`h-2.5 w-2.5 shrink-0 rounded-full ${connected ? "bg-up" : feed === "connecting" ? "bg-warn" : "bg-down"}`} />
         <NoticeBell />
       </header>
+
+      {mode === "platform" && (tab === "quotes" || tab === "chart" || tab === "trade") && (
+        <div className="topbar shrink-0 border-t border-white/10 px-3 pb-2"><MarketSwitch /></div>
+      )}
 
       <main className="min-h-0 flex-1 overflow-hidden">
         {mode === "platform" && tab === "quotes" && <div className="h-full overflow-auto"><MarketWatch /></div>}
