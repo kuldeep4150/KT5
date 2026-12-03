@@ -6,6 +6,11 @@ interface Over {
   client_funds: { currency: string; balance: string; credit: string }[];
   house: { currency: string; purpose: string; kind: string; balance: string }[];
 }
+interface Perf {
+  running: { clients: string; house: string; winning_accounts: number; losing_accounts: number; available: boolean };
+  realized: { period: string; profit: string; swap: string; commission: string; client_net: string; house_result: string }[];
+}
+const PERIOD: Record<string, string> = { today: "Today", week: "Last 7 days", month: "Last 30 days", all: "All time" };
 interface Risk { login: number; group: string; currency: string; equity: string; margin: string; margin_level: string | null; margin_call_active: boolean }
 interface Expo { symbol: string; client_buy_lots: string; client_sell_lots: string; house_net_lots: string; positions: number }
 interface Ev { id: number; login: number; type: string; margin_level: string | null; at: string }
@@ -15,11 +20,34 @@ export default function Overview() {
   const risk = useLoad<Risk[]>("/api/v1/admin/risk/accounts?limit=15", 5000);
   const expo = useLoad<Expo[]>("/api/v1/admin/risk/exposure", 5000);
   const events = useLoad<Ev[]>("/api/v1/admin/risk/events?limit=15", 5000);
+  const perf = useLoad<Perf>("/api/v1/admin/performance", 5000);
   const d = o.data;
+  const p = perf.data;
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="lg:col-span-2">
-        <ErrorText text={o.error || risk.error || expo.error || events.error} />
+        <ErrorText text={o.error || risk.error || expo.error || events.error || perf.error} />
+        {p && (
+          <div className="mb-3 grid gap-3 lg:grid-cols-[1fr_2fr]">
+            <section aria-label="Running profit and loss" className="rounded border border-line bg-panel px-4 py-3">
+              <div className="text-muted">Running profit / loss of clients (open trades)</div>
+              <b className={`text-2xl ${signClass(p.running.clients)}`}>{p.running.available ? `${money(p.running.clients)} USD` : "—"}</b>
+              <div className="mt-1 text-muted">House side: <b className={signClass(p.running.house)}>{p.running.available ? `${money(p.running.house)} USD` : "—"}</b></div>
+              <div className="mt-1 text-muted">{p.running.winning_accounts} accounts in profit · {p.running.losing_accounts} in loss</div>
+            </section>
+            <Card title="Total profit / loss of clients (closed trades, USD)">
+              <Table label="Realized results" head={["Period", "Client profit", "Swap", "Commission", "Client net", "House result"]}>
+                {p.realized.map((r) => (
+                  <tr key={r.period}><td className="td">{PERIOD[r.period] ?? r.period}</td>
+                    <td className={`td ${signClass(r.profit)}`}>{money(r.profit)}</td><td className={`td ${signClass(r.swap)}`}>{money(r.swap)}</td>
+                    <td className="td">{money(r.commission)}</td><td className={`td font-bold ${signClass(r.client_net)}`}>{money(r.client_net)}</td>
+                    <td className={`td font-bold ${signClass(r.house_result)}`}>{money(r.house_result)}</td></tr>
+                ))}
+              </Table>
+              <p className="mt-1 text-[11px] text-muted">Client net = profit + swap − commission. House result is the opposite: what clients lose, the house keeps. Cent accounts are added as 100 cents = 1 USD.</p>
+            </Card>
+          </div>
+        )}
         {d && (
           <div className="flex flex-wrap gap-3">
             {([["Users", d.users], ["Accounts", d.accounts], ["Open positions", d.open_positions]] as const).map(([k, v]) => (
