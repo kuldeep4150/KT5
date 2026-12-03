@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { api } from "../api/client";
 import type { Bar } from "../api/types";
-import { add, cleanLists, cleanMain, cleanSymbols, move, previousClose, relocate, remove, type Lists, type Main, type Watchlists } from "../lib/watch";
+import { add, clear, cleanLists, cleanMain, cleanSymbols, move, previousClose, relocate, remove, type Lists, type Main, type Watchlists } from "../lib/watch";
 
 const KEY = "kt5.watchlists"; // kept in this browser only
 
@@ -37,6 +37,7 @@ interface WatchState {
   toggle(list: number, symbol: string): void;
   move(tradable: string[], list: number, symbol: string, by: -1 | 1): void;
   relocate(tradable: string[], list: number, symbol: string, target: string): void;
+  clear(tradable: string[], list: number): void; // empty the list
   restore(): void; // bring every symbol back to the first list, in the standard order
   loadCloses(symbols: string[]): Promise<void>;
 }
@@ -60,6 +61,7 @@ export const useWatch = create<WatchState>((set, get) => {
       apply((w) => (list > 0 && w.lists[list - 1].includes(symbol) ? remove(w, list, symbol) : add(w, list, symbol))),
     move: (tradable, list, symbol, by) => apply((w) => move(tradable, w, list, symbol, by)),
     relocate: (tradable, list, symbol, target) => apply((w) => relocate(tradable, w, list, symbol, target)),
+    clear: (tradable, list) => apply((w) => clear(tradable, w, list)),
     restore: () => apply((w) => ({ ...w, main: cleanMain(null) })),
     setDashboard(symbol, shown) {
       const rest = get().dashHidden.filter((s) => s !== symbol);
