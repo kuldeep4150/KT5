@@ -129,7 +129,7 @@ class RegisterOut(UserOut):
 # ------------------------------------------------------------------ accounts
 class OpenAccountIn(_In):
     account_type: AccountType
-    leverage: int | None = Field(default=None, ge=1, le=3000)
+    leverage: int | None = Field(default=None, ge=1, le=2000)
 
 
 class AccountOut(BaseModel):
@@ -302,7 +302,7 @@ class AdminUserPatch(_In):
 class AdminAccountPatch(_In):
     status: AccountStatus | None = None
     trade_allowed: bool | None = None
-    leverage: int | None = Field(default=None, ge=1, le=3000)
+    leverage: int | None = Field(default=None, ge=1, le=2000)
     # per lot opened, in account currency; null goes back to the group's
     commission_per_lot: Decimal | None = Field(default=None, ge=0, le=10_000, max_digits=9, decimal_places=2)
     comment: str | None = Field(default=None, max_length=255)
