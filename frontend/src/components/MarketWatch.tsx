@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { closedNow } from "../lib/hours";
+import { useIsMobile } from "../mobile/useIsMobile";
 import { dayChange, LISTS, members, visibleSymbols } from "../lib/watch";
 import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
@@ -84,7 +86,10 @@ function Row({ symbol: s, editing, first, last, dnd }: { symbol: string; editing
   const select = useMarket((st) => st.select);
   const openOrder = useUi((st) => st.openOrder);
   const ref = useWatch((st) => st.closes[s]);
+  const phone = useIsMobile();
+  const trading = useTrading((st) => st.login !== null) && spec?.trade_mode !== "DISABLED";
   const live = q?.st === "OK";
+  const shut = !live && closedNow(spec, Date.now());
   const change = dayChange(q?.b, ref, spec?.digits ?? 5);
   const price = (v: string | undefined, d: number) => (
     // the key restarts the flash animation on every change
@@ -102,11 +107,23 @@ function Row({ symbol: s, editing, first, last, dnd }: { symbol: string; editing
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <button className="text-[13px] font-semibold" onClick={() => select(s)}>{s}</button>
-          {q && !live && <span className="ml-1 rounded bg-warn/20 px-1 text-[10px] text-warn">{q.st}</span>}
+          {q && !live && (shut
+            ? <span className="ml-1 rounded bg-raised px-1 text-[10px] text-muted" title="Market closed: prices resume when it opens">Closed</span>
+            : <span className="ml-1 rounded bg-warn/20 px-1 text-[10px] text-warn">{q.st}</span>)}
           <div className="truncate text-[11px] text-muted">{spec?.description}</div>
         </div>
         <div className="shrink-0 text-right">
-          <div className="text-[13px]">{price(q?.b, q?.bidDir ?? 0)} <span className="text-muted">/</span> {price(q?.a, q?.askDir ?? 0)}</div>
+          {phone ? (
+            // one tap on a price opens the order with that side already chosen
+            <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+              <button className="min-w-[4.5rem] rounded bg-sell/15 px-1.5 py-0.5 text-[13px] disabled:opacity-60" disabled={!trading || !live}
+                aria-label={`Sell ${s}`} onClick={() => { select(s); openOrder(s, "SELL"); }}>{price(q?.b, q?.bidDir ?? 0)}</button>
+              <button className="min-w-[4.5rem] rounded bg-buy/15 px-1.5 py-0.5 text-[13px] disabled:opacity-60" disabled={!trading || !live}
+                aria-label={`Buy ${s}`} onClick={() => { select(s); openOrder(s, "BUY"); }}>{price(q?.a, q?.askDir ?? 0)}</button>
+            </div>
+          ) : (
+            <div className="text-[13px]">{price(q?.b, q?.bidDir ?? 0)} <span className="text-muted">/</span> {price(q?.a, q?.askDir ?? 0)}</div>
+          )}
           <div className={`text-[11px] ${!change || change.dir === 0 ? "text-muted" : tone(change.dir)}`}>
             {change ? `${change.diff} (${change.percent})` : "—"}
           </div>
