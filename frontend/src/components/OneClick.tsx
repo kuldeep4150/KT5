@@ -84,7 +84,7 @@ export default function OneClick() {
           {price("BUY", q?.askDir, q?.a)}
         </div>
       </div>
-      {volume === null && <p className="mt-1 rounded bg-panel px-1 text-[11px] text-down">Lots must be {spec.volume_min}–{spec.volume_max} in steps of {spec.volume_step}.</p>}
+      {volume === null && <p className="mt-1 rounded bg-panel px-1 text-[11px] text-down">Max {spec.volume_max}</p>}
       {sentAt !== null && <Result key={sentAt} since={sentAt} />}
     </div>
   );
