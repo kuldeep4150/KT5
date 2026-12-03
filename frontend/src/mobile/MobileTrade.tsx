@@ -4,7 +4,7 @@ import { useCash } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
-import { Rows } from "./parts";
+import { Rows, SwipeAction } from "./parts";
 
 export default function MobileTrade() {
   const cash = useCash();
@@ -47,10 +47,12 @@ export default function MobileTrade() {
       ]} />
       {state && !state.complete && <p className="text-warn">Some positions have no price ({state.unpriced.join(", ")}): totals are partial.</p>}
 
-      <h2 className="pt-1 text-[13px] font-semibold uppercase tracking-wide text-muted">Positions ({positions.length})</h2>
+      <h2 className="pt-1 text-[13px] font-semibold uppercase tracking-wide text-muted">Positions ({positions.length}) <span className="font-normal normal-case tracking-normal">· swipe left to close</span></h2>
       <ul className="space-y-1.5" aria-label="Open positions">
         {positions.map((p) => (
-          <li key={p.ticket} className="rounded-lg border border-line bg-panel p-2" data-ticket={p.ticket}>
+          <li key={p.ticket} data-ticket={p.ticket}>
+            <SwipeAction label="Close" disabled={busy[`pos:${p.ticket}`]} onSwipe={() => void close(p)}>
+            <div className="rounded-lg border border-line bg-panel p-2">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <b className="text-[14px]">{p.symbol}</b>{" "}
@@ -64,6 +66,8 @@ export default function MobileTrade() {
               <button className="btn flex-1 py-2 text-[13px]" onClick={() => useUi.getState().editPosition(p.ticket)}>Modify</button>
               <button className="btn flex-1 py-2 text-[13px]" disabled={busy[`pos:${p.ticket}`]} onClick={() => void close(p)}>Close</button>
             </div>
+            </div>
+            </SwipeAction>
           </li>
         ))}
         {positions.length === 0 && <li className="rounded-xl border border-dashed border-line p-4 text-center text-muted">No open positions</li>}
