@@ -63,7 +63,7 @@ export default function MobileHistory() {
       {view === "deals" && (
         <ul className="space-y-2" aria-label="Deals">
           {shownDeals.map((d) => {
-            const net = D(d.profit).plus(d.swap).plus(d.commission).toFixed(2);
+            const net = D(d.profit).plus(d.swap).minus(d.commission).toFixed(2);
             return (
               <li key={d.ticket} className="rounded-xl border border-line bg-panel p-3">
                 <div className="flex items-start justify-between gap-2">
