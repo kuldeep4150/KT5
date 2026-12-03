@@ -260,3 +260,41 @@ async def force_close(login: int, ticket: int, body: ReasonIn, request: Request,
 async def open_position_count(s: AsyncSession, instrument_id: int) -> int:
     return await s.scalar(select(func.count()).select_from(Position).where(
         Position.instrument_id == instrument_id, Position.status == PositionStatus.OPEN)) or 0
+
+
+# ------------------------------------------------------------------ every open position
+@router.get("/positions")
+async def all_open_positions(request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
+    """Every client's open positions in one list, each with the client and account figures (live valuation)."""
+    market = _market(request)
+    out: list[dict] = []
+    async with sessionmaker_of(request)() as s:
+        accounts = (await s.execute(
+            select(TradingAccount, User.email, User.full_name, AccountGroup.name)
+            .join(User, User.id == TradingAccount.user_id)
+            .join(AccountGroup, AccountGroup.id == TradingAccount.group_id)
+            .where(TradingAccount.login.in_(select(Position.account_login).where(Position.status == PositionStatus.OPEN)))
+            .order_by(TradingAccount.login))).all()
+        for acct, email, name, group in accounts:
+            state = await _state(s, market, acct, live_only=False)
+            values = {v.ticket: v for v in state.positions}
+            rows = (await s.execute(
+                select(Position, Instrument.symbol).join(Instrument, Instrument.id == Position.instrument_id)
+                .where(Position.account_login == acct.login, Position.status == PositionStatus.OPEN)
+                .order_by(Position.ticket))).all()
+            for p, sym in rows:
+                v = values.get(p.ticket)
+                out.append({
+                    "ticket": p.ticket, "login": acct.login, "name": name, "email": email, "group": group,
+                    "currency": acct.currency.value, "leverage": acct.leverage, "symbol": sym, "side": p.side.value,
+                    "volume": f"{p.volume:.2f}", "price_open": str(p.price_open.normalize()),
+                    "price_current": None if v is None or v.price_current is None else str(v.price_current),
+                    "sl": None if p.sl is None else str(p.sl.normalize()), "tp": None if p.tp is None else str(p.tp.normalize()),
+                    "profit": None if v is None or v.profit is None else str(v.profit),
+                    "swap": str(p.swap), "commission": str(p.commission), "margin": str(p.margin),
+                    "opened_at": p.opened_at.isoformat(),
+                    "balance": str(state.balance), "credit": str(state.credit), "equity": str(state.equity),
+                    "free_margin": str(state.free_margin),
+                    "margin_level": None if state.margin_level is None else str(state.margin_level),
+                })
+    return out
