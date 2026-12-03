@@ -13,7 +13,7 @@ const tone = (d: number) => (d > 0 ? "text-up" : d < 0 ? "text-down" : "text-ink
 export default function MarketWatch() {
   const symbols = useMarket((s) => s.symbols);
   const specs = useMarket((s) => s.specs);
-  const { main, lists, active, show, add, restore, relocate } = useWatch();
+  const { main, lists, active, show, add, restore, relocate, clear } = useWatch();
   const [drag, setDrag] = useState<string | null>(null); // the symbol being dragged
   const [over, setOver] = useState<string | null>(null); // the symbol it is hovering over
   const [search, setSearch] = useState("");
@@ -55,6 +55,10 @@ export default function MarketWatch() {
           <option value="">{absent.length ? "+ Add symbol…" : "All symbols are in this list"}</option>
           {absent.map((s) => <option key={s} value={s}>{s} — {specs[s]?.description}</option>)}
         </select>
+        {editing && shown.length > 0 && !search && (
+          <button type="button" className="btn shrink-0 py-0.5" title="Remove every symbol from this list"
+            onClick={() => { if (window.confirm(`Clear all symbols from ${LISTS[active]}?`)) clear(symbols, active); }}>Clear list</button>
+        )}
         {editing && active === 0 && (
           <button type="button" className="btn shrink-0 py-0.5" title="Show every symbol in the standard order" onClick={restore}>Reset</button>
         )}
