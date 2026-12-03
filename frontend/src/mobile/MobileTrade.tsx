@@ -4,7 +4,7 @@ import { useCash } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
-import { ConfirmButton, Rows } from "./parts";
+import { Rows } from "./parts";
 
 export default function MobileTrade() {
   const cash = useCash();
@@ -62,7 +62,7 @@ export default function MobileTrade() {
             <div className="text-[11px] text-muted">#{p.ticket} · S/L {p.sl ?? "—"} · T/P {p.tp ?? "—"}{p.swap !== "0.00" ? ` · swap ${cash.text(p.swap)}` : ""}</div>
             <div className="mt-1.5 flex gap-2">
               <button className="btn flex-1 py-2 text-[13px]" onClick={() => useUi.getState().editPosition(p.ticket)}>Modify</button>
-              <ConfirmButton label="Close" armed="Tap again to close" disabled={busy[`pos:${p.ticket}`]} onConfirm={() => void close(p)} />
+              <button className="btn flex-1 py-2 text-[13px]" disabled={busy[`pos:${p.ticket}`]} onClick={() => void close(p)}>Close</button>
             </div>
           </li>
         ))}
@@ -82,7 +82,7 @@ export default function MobileTrade() {
               <div className="text-[11px] text-muted">#{o.ticket} · market {market} · S/L {o.sl ?? "—"} · T/P {o.tp ?? "—"} · {o.time_in_force}</div>
               <div className="mt-1.5 flex gap-2">
                 <button className="btn flex-1 py-2 text-[13px]" onClick={() => useUi.getState().editPending(o.ticket)}>Modify</button>
-                <ConfirmButton label="Cancel" armed="Tap again to cancel" disabled={busy[`ord:${o.ticket}`]} onConfirm={() => void cancel(o.ticket)} />
+                <button className="btn flex-1 py-2 text-[13px]" disabled={busy[`ord:${o.ticket}`]} onClick={() => void cancel(o.ticket)}>Cancel</button>
               </div>
             </li>
           );
