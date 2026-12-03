@@ -13,6 +13,7 @@ import { useTrading } from "../store/trading";
 import { useUi, type Page } from "../store/ui";
 import { Icon, type IconName } from "./Icon";
 import Logo from "./Logo";
+import MarketSwitch from "./MarketSwitch";
 import { NoticeBell } from "./Notices";
 import { ChatButton } from "./SupportChat";
 
@@ -36,6 +37,7 @@ export default function TopBar() {
   return (
     <header className="topbar relative z-30 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5">
       <Logo height={26} />
+      <MarketSwitch />
       <select className="field w-auto py-1.5" aria-label="Active account" value={login ?? ""}
         onChange={(e) => switchAccount(Number(e.target.value))}>
         {accounts.length === 0 && <option value="">No account</option>}
