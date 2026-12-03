@@ -39,6 +39,7 @@ export default function MobileHistory() {
   const login = useTrading((s) => s.login);
   const lastDeal = useTrading((s) => s.deals[0]?.ticket);
   const balance = useTrading((s) => s.state?.balance);
+  const credit = useTrading((s) => s.state?.credit);
   const cash = useCash();
   const [period, setPeriod] = useState<HistoryPeriod>("week");
   const [view, setView] = useState<View>("positions");
@@ -65,7 +66,7 @@ export default function MobileHistory() {
   const positions = useMemo(() => closedPositions(shownDeals), [shownDeals]);
   const sum = historySummary(shownLedger);
   // deposits, withdrawals and corrections: the "Balance" lines of the Deals list
-  const moneyLines = shownLedger.filter((l) => l.ledger === "BALANCE" && !["TRADE_PNL", "SWAP", "COMMISSION"].includes(l.entry_type));
+  const moneyLines = shownLedger.filter((l) => !["TRADE_PNL", "SWAP", "COMMISSION"].includes(l.entry_type));
   const dealRows = useMemo(() => [
     ...shownDeals.map((d) => ({ at: d.executed_at, deal: d, line: null as LedgerLine | null })),
     ...moneyLines.map((l) => ({ at: l.posted_at, deal: null as Deal | null, line: l })),
@@ -146,7 +147,7 @@ export default function MobileHistory() {
             ) : (
               <li key={`l${l!.entry_id}-${i}`} className={row}>
                 <div className="min-w-0">
-                  <b className="text-[14px]">Balance</b>
+                  <b className="text-[14px]">{l!.ledger === "CREDIT" ? "Credit" : "Balance"}</b>
                   <div className="truncate text-[12px] text-muted">{l!.description || l!.entry_type.replace(/_/g, " ").toLowerCase()}</div>
                 </div>
                 <div className="shrink-0 text-right">
@@ -168,6 +169,7 @@ export default function MobileHistory() {
             ["Swap", cash.text(sum.swap), signClass(sum.swap)],
             ["Commission", cash.text(sum.commission), signClass(sum.commission)],
             ["Balance", cash.text(balance)],
+            ...(credit && !D(credit).isZero() ? [["Credit", cash.text(credit)] as [string, string]] : []),
           ]} />
         </div>
       </div>
