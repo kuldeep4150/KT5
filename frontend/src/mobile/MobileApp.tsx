@@ -46,12 +46,12 @@ export default function MobileApp() {
 
   return (
     <div className="flex h-[100dvh] flex-col bg-bg text-ink" style={{ paddingTop: "env(safe-area-inset-top)" }}>
-      <header className="topbar flex shrink-0 items-center gap-2 px-3 py-2">
+      <header className="topbar flex shrink-0 items-center gap-2 px-2.5 py-1.5">
         <Logo height={20} />
         <div role="tablist" aria-label="Section" className="flex flex-1 rounded-lg bg-white/10 p-0.5">
           {([["platform", "Trading Platform"], ["portal", "Client Portal"]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={mode === id} onClick={() => setMode(id)}
-              className={`flex-1 rounded-md py-1.5 text-[12px] font-semibold ${mode === id ? "bg-accent text-white" : "text-muted"}`}>{label}</button>
+              className={`flex-1 rounded-md py-1 text-[11px] font-semibold ${mode === id ? "bg-accent text-white" : "text-muted"}`}>{label}</button>
           ))}
         </div>
         <span role="status" data-testid="connection" title={connected ? "Connected" : "Disconnected"}
@@ -60,7 +60,7 @@ export default function MobileApp() {
       </header>
 
       {mode === "platform" && (tab === "quotes" || tab === "chart" || tab === "trade") && (
-        <div className="topbar shrink-0 border-t border-white/10 px-3 pb-2"><MarketSwitch /></div>
+        <div className="topbar shrink-0 border-t border-white/10 px-2.5 pb-1.5 pt-1"><MarketSwitch compact /></div>
       )}
 
       <main className="min-h-0 flex-1 overflow-hidden">
@@ -81,8 +81,8 @@ export default function MobileApp() {
         {tabs.map(([id, label, icon]) => (
           <button key={id} aria-current={current === id ? "page" : undefined}
             onClick={() => (mode === "platform" ? setTab(id as PlatformTab) : setPortal(id as PortalTab))}
-            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${current === id ? "text-accent" : "text-muted"}`}>
-            <Icon name={icon} size={20} />{label}
+            className={`flex flex-col items-center gap-0 py-1 text-[10px] font-semibold ${current === id ? "text-accent" : "text-muted"}`}>
+            <Icon name={icon} size={18} />{label}
           </button>
         ))}
       </nav>
