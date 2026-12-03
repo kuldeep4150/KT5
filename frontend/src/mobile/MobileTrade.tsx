@@ -1,5 +1,5 @@
 /* Trade screen: the account's figures, open positions and pending orders as cards. */
-import { D, signClass } from "../lib/num";
+import { signClass } from "../lib/num";
 import { useCash } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
@@ -38,7 +38,7 @@ export default function MobileTrade() {
 
       <Rows label="Account summary" items={[
         ["Balance", cash.text(state?.balance)],
-        ...(state && !D(state.credit).isZero() ? [["Credit", cash.text(state.credit)] as [string, string]] : []),
+        ["Credit", cash.text(state?.credit)],
         ["Equity", cash.text(state?.equity)],
         ["Margin", cash.text(state?.margin)],
         ["Free margin", cash.text(state?.free_margin), state ? signClass(state.free_margin) : ""],
