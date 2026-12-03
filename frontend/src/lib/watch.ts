@@ -57,6 +57,12 @@ export function remove(w: Watchlists, active: number, symbol: string): Watchlist
   return w.main.hidden.includes(symbol) ? w : { ...w, main: { ...w.main, hidden: [...w.main.hidden, symbol] } };
 }
 
+/** Empty the list: a personal list loses every symbol; the first list hides every symbol (Reset brings them back). */
+export function clear(all: string[], w: Watchlists, active: number): Watchlists {
+  if (active > 0) return withList(w, active, () => []);
+  return { ...w, main: { ...w.main, hidden: [...all] } };
+}
+
 /** Swap a symbol with its neighbour on screen (-1 up, +1 down). */
 export function move(all: string[], w: Watchlists, active: number, symbol: string, by: -1 | 1): Watchlists {
   const shown = members(all, w, active);
