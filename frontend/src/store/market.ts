@@ -5,10 +5,26 @@ import { D } from "../lib/num";
 export type Dir = -1 | 0 | 1;
 export interface LiveQuote extends Quote { bidDir: Dir; askDir: Dir; seq: number }
 export type FeedStatus = "connecting" | "online" | "offline";
+/** Two separate markets: Indian instruments (quoted in rupees) and Forex (everything else: pairs, metals, crypto). */
+export type Segment = "forex" | "indian";
+export const SEGMENTS: [Segment, string][] = [["forex", "Forex"], ["indian", "Indian Market"]];
+export const isIndian = (spec: Spec | undefined) => spec?.profit_currency === "INR";
+
+const SEGMENT_KEY = "kt5.segment"; // kept in this browser only
+function storedSegment(): Segment {
+  try {
+    return localStorage.getItem(SEGMENT_KEY) === "indian" ? "indian" : "forex";
+  } catch {
+    return "forex";
+  }
+}
 
 interface MarketState {
   specs: Record<string, Spec>;
-  symbols: string[];
+  symbols: string[]; // what the chosen market shows: the account's symbols, in the chosen segment
+  allowed: string[]; // every symbol the account may trade, both segments
+  segment: Segment;
+  setSegment(segment: Segment): void;
   quotes: Record<string, LiveQuote>;
   selected: string;
   feed: FeedStatus;
@@ -25,19 +41,35 @@ interface MarketState {
 const dir = (prev: string | undefined, next: string, keep: Dir): Dir =>
   prev === undefined ? 0 : D(next).gt(prev) ? 1 : D(next).lt(prev) ? -1 : keep;
 
+const inSegment = (specs: Record<string, Spec>, allowed: string[], segment: Segment) =>
+  allowed.filter((s) => isIndian(specs[s]) === (segment === "indian"));
+
 export const useMarket = create<MarketState>((set) => ({
   specs: {},
   symbols: [],
+  allowed: [],
+  segment: storedSegment(),
+  setSegment: (segment) =>
+    set((st) => {
+      try {
+        localStorage.setItem(SEGMENT_KEY, segment);
+      } catch {
+        /* not remembered */
+      }
+      const symbols = inSegment(st.specs, st.allowed, segment);
+      return { segment, symbols, selected: symbols.includes(st.selected) ? st.selected : (symbols[0] ?? "") };
+    }),
   quotes: {},
   selected: "EURUSD",
   feed: "connecting",
   pingMs: null,
   setSpecs: (list) =>
-    set((st) => ({
-      specs: Object.fromEntries(list.map((s) => [s.symbol, s])),
-      symbols: list.map((s) => s.symbol),
-      selected: list.some((s) => s.symbol === st.selected) ? st.selected : (list[0]?.symbol ?? ""),
-    })),
+    set((st) => {
+      const specs = Object.fromEntries(list.map((s) => [s.symbol, s]));
+      const allowed = list.map((s) => s.symbol);
+      const symbols = inSegment(specs, allowed, st.segment);
+      return { specs, allowed, symbols, selected: symbols.includes(st.selected) ? st.selected : (symbols[0] ?? "") };
+    }),
   applyQuotes: (list) =>
     set((st) => {
       const quotes = { ...st.quotes };
@@ -55,11 +87,13 @@ export const useMarket = create<MarketState>((set) => ({
   setTradable: (list) =>
     set((st) => {
       // always filter the FULL spec list, so a symbol hidden for one account returns for the next
-      const symbols = Object.keys(st.specs).filter((s) => list.includes(s));
+      const allowed = Object.keys(st.specs).filter((s) => list.includes(s));
+      const symbols = inSegment(st.specs, allowed, st.segment);
       return {
+        allowed,
         symbols,
         selected: symbols.includes(st.selected) ? st.selected : (symbols[0] ?? ""),
-        quotes: Object.fromEntries(Object.entries(st.quotes).filter(([k]) => symbols.includes(k))),
+        quotes: Object.fromEntries(Object.entries(st.quotes).filter(([k]) => allowed.includes(k))),
       };
     }),
   select: (selected) => set({ selected }),
