@@ -82,7 +82,15 @@ class AccountRisk:
         return ml is not None and ml < self.margin_call_level
 
     @property
+    def deposit_gone(self) -> bool:
+        """The client's own money is used up and only credit is left: credit alone never carries a trade."""
+        st = self.state
+        return bool(self.margins) and st.complete and st.credit > 0 and st.equity - st.credit <= 0
+
+    @property
     def stop_out_due(self) -> bool:
+        if self.deposit_gone:
+            return True  # every open position is closed, not just enough of them
         ml = self.state.margin_level
         return ml is not None and ml < self.stop_out_level
 
