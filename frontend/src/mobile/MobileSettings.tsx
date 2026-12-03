@@ -4,7 +4,7 @@ import Logo from "../components/Logo";
 import { api } from "../api/client";
 import { unit } from "../lib/currency";
 import { initials } from "../lib/name";
-import { useCash, useCurrency } from "../store/currency";
+import { useCash } from "../store/currency";
 import { useSession } from "../store/me";
 import { ACCENTS, useTheme } from "../store/theme";
 import { useTrading } from "../store/trading";
@@ -24,7 +24,6 @@ export default function MobileSettings() {
   const me = useSession((s) => s.me);
   const { accounts, login, switchAccount, openAccount } = useTrading();
   const cash = useCash();
-  const setInr = useCurrency((s) => s.setInr);
   const { mode, accent, set } = useTheme();
   const account = accounts.find((a) => a.login === login);
 
@@ -59,20 +58,6 @@ export default function MobileSettings() {
 
       <Section title="Display">
         <Card>
-          {account && (
-            <div>
-              <div className="mb-1 text-muted">Show account money in</div>
-              <div role="group" aria-label="Show account money in" className="flex rounded-lg bg-raised p-0.5">
-                {([false, true] as const).map((v) => (
-                  <button key={String(v)} aria-pressed={cash.inr === v} onClick={() => setInr(v)}
-                    className={`flex-1 rounded-md py-2 text-[13px] font-semibold ${cash.inr === v ? "bg-accent text-white" : "text-muted"}`}>
-                    {v ? "INR" : account.currency}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1 text-[11px] text-muted">Display only: 1 USD = 100 INR. Your wallet stays in USD.</p>
-            </div>
-          )}
           <div>
             <div className="mb-1 text-muted">Theme</div>
             <div role="group" aria-label="Theme" className="flex rounded-lg bg-raised p-0.5">
