@@ -21,13 +21,13 @@ export default function MobileTrade() {
   const level = state?.margin_level;
 
   return (
-    <div className="h-full space-y-3 overflow-auto bg-bg p-3">
+    <div className="h-full space-y-2 overflow-auto bg-bg p-2">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <div className="text-[15px] font-bold">{account ? `Account ${account.login}` : "No account yet"}</div>
+          <div className="text-[14px] font-bold">{account ? `Account ${account.login}` : "No account yet"}</div>
           {account && <div className="text-muted">{account.account_type === "CENT" ? "Cent" : "Standard"} · {cash.unit} · 1:{account.leverage}</div>}
         </div>
-        <button className="btn-primary px-4 py-2 text-[14px]" disabled={login === null}
+        <button className="btn-primary px-3 py-1.5 text-[13px]" disabled={login === null}
           onClick={() => useUi.getState().openOrder(useMarket.getState().selected, "BUY")}>+ New order</button>
       </div>
 
@@ -47,20 +47,20 @@ export default function MobileTrade() {
       {state && !state.complete && <p className="text-warn">Some positions have no price ({state.unpriced.join(", ")}): totals are partial.</p>}
 
       <h2 className="pt-1 text-[13px] font-semibold uppercase tracking-wide text-muted">Positions ({positions.length})</h2>
-      <ul className="space-y-2" aria-label="Open positions">
+      <ul className="space-y-1.5" aria-label="Open positions">
         {positions.map((p) => (
-          <li key={p.ticket} className="rounded-xl border border-line bg-panel p-3" data-ticket={p.ticket}>
+          <li key={p.ticket} className="rounded-lg border border-line bg-panel p-2" data-ticket={p.ticket}>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <b className="text-[15px]">{p.symbol}</b>{" "}
+                <b className="text-[14px]">{p.symbol}</b>{" "}
                 <span className={`font-semibold ${p.side === "BUY" ? "text-buy" : "text-down"}`}>{p.side.toLowerCase()} {p.volume}</span>
               </div>
-              <b className={`text-[15px] ${signClass(p.profit)}`}>{cash.text(p.profit)}</b>
+              <b className={`text-[14px] ${signClass(p.profit)}`}>{cash.text(p.profit)}</b>
             </div>
             <div className="mt-0.5 text-[13px]">{p.price_open} → {p.price_current ?? "—"}</div>
             <div className="text-[11px] text-muted">#{p.ticket} · S/L {p.sl ?? "—"} · T/P {p.tp ?? "—"}{p.swap !== "0.00" ? ` · swap ${cash.text(p.swap)}` : ""}</div>
-            <div className="mt-2 flex gap-2">
-              <button className="btn flex-1 py-2.5 text-[13px]" onClick={() => useUi.getState().editPosition(p.ticket)}>Modify</button>
+            <div className="mt-1.5 flex gap-2">
+              <button className="btn flex-1 py-2 text-[13px]" onClick={() => useUi.getState().editPosition(p.ticket)}>Modify</button>
               <ConfirmButton label="Close" armed="Tap again to close" disabled={busy[`pos:${p.ticket}`]} onConfirm={() => void close(p)} />
             </div>
           </li>
@@ -69,18 +69,18 @@ export default function MobileTrade() {
       </ul>
 
       <h2 className="pt-1 text-[13px] font-semibold uppercase tracking-wide text-muted">Pending orders ({orders.length})</h2>
-      <ul className="space-y-2" aria-label="Pending orders">
+      <ul className="space-y-1.5" aria-label="Pending orders">
         {orders.map((o) => {
           const market = (o.type.startsWith("BUY") ? quotes[o.symbol]?.a : quotes[o.symbol]?.b) ?? "—";
           return (
-            <li key={o.ticket} className="rounded-xl border border-line bg-panel p-3">
+            <li key={o.ticket} className="rounded-lg border border-line bg-panel p-2">
               <div className="flex items-start justify-between gap-2">
-                <div><b className="text-[15px]">{o.symbol}</b> <span className="font-semibold">{o.type.replace("_", " ").toLowerCase()} {o.volume_initial}</span></div>
-                <b className="text-[15px]">{o.price_trigger}</b>
+                <div><b className="text-[14px]">{o.symbol}</b> <span className="font-semibold">{o.type.replace("_", " ").toLowerCase()} {o.volume_initial}</span></div>
+                <b className="text-[14px]">{o.price_trigger}</b>
               </div>
               <div className="text-[11px] text-muted">#{o.ticket} · market {market} · S/L {o.sl ?? "—"} · T/P {o.tp ?? "—"} · {o.time_in_force}</div>
-              <div className="mt-2 flex gap-2">
-                <button className="btn flex-1 py-2.5 text-[13px]" onClick={() => useUi.getState().editPending(o.ticket)}>Modify</button>
+              <div className="mt-1.5 flex gap-2">
+                <button className="btn flex-1 py-2 text-[13px]" onClick={() => useUi.getState().editPending(o.ticket)}>Modify</button>
                 <ConfirmButton label="Cancel" armed="Tap again to cancel" disabled={busy[`ord:${o.ticket}`]} onConfirm={() => void cancel(o.ticket)} />
               </div>
             </li>
