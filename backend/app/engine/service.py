@@ -377,6 +377,9 @@ class TradingEngine:
         if not st.complete:
             return MarginCheck(margin, fee, leverage=lev,
                                error=("PRICE_UNAVAILABLE", f"can't value open positions: {', '.join(st.unpriced)}"))
+        if st.credit > 0 and st.equity - st.credit <= 0:
+            return MarginCheck(margin, fee, leverage=lev, error=(
+                "NO_DEPOSIT", "your own funds are used up: credit alone cannot open a new trade"))
         free = q_money(st.free_margin)
         if st.free_margin - margin - fee < 0:
             return MarginCheck(margin, fee, free, lev, error=(
