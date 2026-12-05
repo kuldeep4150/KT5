@@ -56,8 +56,8 @@ async def unsent(s: AsyncSession, user_id: uuid.UUID) -> None:
 
 
 def message(code: str) -> tuple[str, str]:
-    return (f"{code} is your KT5 confirmation code",
-            f"Your KT5 confirmation code is {code}\n\nIt works for 10 minutes. "
+    return (f"{code} is your Pred X confirmation code",
+            f"Your Pred X confirmation code is {code}\n\nIt works for 10 minutes. "
             "If you did not register, ignore this message: nothing happens without the code.")
 
 

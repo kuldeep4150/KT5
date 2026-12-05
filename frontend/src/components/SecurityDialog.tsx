@@ -103,7 +103,7 @@ function Security({ me }: { me: Me }) {
       await reload();
     })}>
       <p>1. In your authenticator app choose <b>add account → enter a setup key</b>.</p>
-      <p>2. Use any name, such as KT5, type this key and keep the type "time based":</p>
+      <p>2. Use any name, such as Pred X, type this key and keep the type "time based":</p>
       <p className="select-all rounded border border-line bg-bg p-2 text-center font-mono text-base">{groupKey(key.secret)}</p>
       <p className="text-muted">On this phone? <a className="underline" href={key.uri}>Open in the authenticator app</a></p>
       <p>3. Enter the 6-digit code the app now shows.</p>

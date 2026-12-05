@@ -1,4 +1,4 @@
-/* The Referral and Support screens of the profile menu. KT5 does not track referrals or pay
+/* The Referral and Support screens of the profile menu. Pred X does not track referrals or pay
  * rewards, and has no ticket system, so both say exactly what they do. */
 import { useState } from "react";
 import { useSession } from "../store/me";
@@ -30,11 +30,11 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 export function ReferralPage() {
   const address = window.location.origin;
-  const message = `Join me on KT5: ${address} — press "No account? Register" to sign up.`;
+  const message = `Join me on Pred X: ${address} — press "No account? Register" to sign up.`;
   return (
     <Screen title="Referral">
       <Card>
-        <p className="mb-2 font-semibold">Invite someone to KT5</p>
+        <p className="mb-2 font-semibold">Invite someone to Pred X</p>
         <p className="mb-2 text-muted">Copy this message and send it to the person you want to invite.</p>
         <p className="mb-3 select-all break-words rounded border border-line bg-bg p-2">{message}</p>
         <div className="flex gap-2">

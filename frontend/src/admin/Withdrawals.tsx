@@ -1,4 +1,4 @@
-/* Back office: pay or reject USDT withdrawal requests. KT5 sends nothing: staff pay from the
+/* Back office: pay or reject USDT withdrawal requests. Pred X sends nothing: staff pay from the
  * company's own wallet, then record the transaction here. */
 import { useState } from "react";
 import { api, ApiError } from "../api/client";
