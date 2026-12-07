@@ -3,6 +3,7 @@
 This is a separate key from the MT5 one, so your MT5 bridge keeps working.
 Run it with 'Create Kite key.cmd'.
 """
+import json
 import re
 import subprocess
 import sys
@@ -44,6 +45,14 @@ def main() -> int:
         return done.returncode or 1
     print(done.stdout)
     subprocess.run("clip", input=key[1], text=True, check=False)
+    saved = r.ROOT / "infra" / "kite.env"  # the feed reads its KT5 key from here: keep it in step
+    try:
+        data = json.loads(saved.read_text(encoding="utf-8-sig"))
+        data["KT5_BRIDGE_KEY"] = key[1]
+        saved.write_text(json.dumps(data), encoding="utf-8")
+        print("The price feed's saved key was updated too.")
+    except (OSError, ValueError):
+        pass
     print("SUCCESS: the key is also copied to your clipboard (paste it with Ctrl+V).")
     return 0
 
