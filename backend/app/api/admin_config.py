@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.admin_ops import open_position_count
-from app.api.deps import STAFF_READ, STAFF_WRITE, client_ip, require_roles, sessionmaker_of, transaction
+from app.api.deps import GLOBAL_WRITE, STAFF_READ, client_ip, require_roles, sessionmaker_of, transaction
 from app.core.errors import ApiError
 from app.models import AccountGroup, ExposureLimit, GroupSymbol, Instrument, Order, User
 from app.models.enums import ActorType, OrderState, SwapMode, SymbolTradeMode
@@ -124,7 +124,7 @@ async def instruments(request: Request, _: User = Depends(require_roles(*STAFF_R
 
 @router.patch("/instruments/{instrument_id}")
 async def patch_instrument(instrument_id: int, body: InstrumentPatch, request: Request,
-                           actor: User = Depends(require_roles(*STAFF_WRITE))) -> dict:
+                           actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> dict:
     changes = _changes(body)
     try:
         async with transaction(request) as s:
@@ -172,7 +172,7 @@ async def groups(request: Request, _: User = Depends(require_roles(*STAFF_READ))
 
 @router.patch("/groups/{group_id}")
 async def patch_group(group_id: int, body: GroupPatch, request: Request,
-                      actor: User = Depends(require_roles(*STAFF_WRITE))) -> dict:
+                      actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> dict:
     changes = _changes(body)
     async with transaction(request) as s:
         g = await s.scalar(select(AccountGroup).where(AccountGroup.id == group_id).with_for_update())
@@ -197,7 +197,7 @@ async def patch_group(group_id: int, body: GroupPatch, request: Request,
 
 @router.put("/groups/{group_id}/symbols/{instrument_id}")
 async def put_override(group_id: int, instrument_id: int, body: OverrideIn, request: Request,
-                       actor: User = Depends(require_roles(*STAFF_WRITE))) -> dict:
+                       actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> dict:
     async with transaction(request) as s:
         g = await s.scalar(select(AccountGroup).where(AccountGroup.id == group_id).with_for_update())
         inst = await s.get(Instrument, instrument_id)
@@ -221,7 +221,7 @@ async def put_override(group_id: int, instrument_id: int, body: OverrideIn, requ
 
 @router.delete("/groups/{group_id}/symbols/{instrument_id}", status_code=204)
 async def delete_override(group_id: int, instrument_id: int, request: Request,
-                          actor: User = Depends(require_roles(*STAFF_WRITE))) -> None:
+                          actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> None:
     async with transaction(request) as s:
         row = await s.get(GroupSymbol, (group_id, instrument_id))
         if row is None:
@@ -241,7 +241,7 @@ async def limits(request: Request, _: User = Depends(require_roles(*STAFF_READ))
 
 
 @router.put("/limits")
-async def put_limit(body: LimitIn, request: Request, actor: User = Depends(require_roles(*STAFF_WRITE))) -> dict:
+async def put_limit(body: LimitIn, request: Request, actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> dict:
     """Create or replace the limit row for a (group, instrument) scope; null scope = all."""
     values = body.model_dump()
     caps = ("max_position_lots", "max_account_gross_lots", "max_open_positions", "max_house_net_lots")
@@ -270,7 +270,7 @@ async def put_limit(body: LimitIn, request: Request, actor: User = Depends(requi
 
 
 @router.delete("/limits/{limit_id}", status_code=204)
-async def delete_limit(limit_id: int, request: Request, actor: User = Depends(require_roles(*STAFF_WRITE))) -> None:
+async def delete_limit(limit_id: int, request: Request, actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> None:
     async with transaction(request) as s:
         row = await s.get(ExposureLimit, limit_id)
         if row is None:

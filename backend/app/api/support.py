@@ -21,6 +21,7 @@ from app.api.deps import (
     sessionmaker_of,
     transaction,
 )
+from app.api.scope import check_user, own_clients
 from app.core.errors import ApiError
 from app.models import SupportMessage, SupportThread, User
 from app.models.enums import ActorType, SupportSender
@@ -150,7 +151,7 @@ async def read(body: ReadIn, request: Request, user: User = Depends(current_user
 # ------------------------------------------------------------------ back office
 @router.get("/admin/support")
 async def threads(request: Request, waiting: bool = Query(default=False), limit: int = Query(default=100, ge=1, le=500),
-                  _: User = Depends(require_roles(*STAFF_READ))) -> dict:
+                  actor: User = Depends(require_roles(*STAFF_READ))) -> dict:
     """Conversations that involve the team: those waiting for a reply first, then the latest."""
     last = (select(SupportMessage.user_id, func.max(SupportMessage.id).label("id"))
             .group_by(SupportMessage.user_id).subquery())
@@ -158,12 +159,18 @@ async def threads(request: Request, waiting: bool = Query(default=False), limit:
             .join(User, User.id == SupportThread.user_id)
             .join(last, last.c.user_id == SupportThread.user_id)
             .join(SupportMessage, SupportMessage.id == last.c.id))
+    mine = own_clients(actor)
+    if mine is not None:
+        stmt = stmt.where(mine)
     if waiting:
         stmt = stmt.where(SupportThread.waiting)
+    count_q = select(func.count()).select_from(SupportThread).where(SupportThread.waiting)
+    if mine is not None:
+        count_q = count_q.join(User, User.id == SupportThread.user_id).where(mine)
     async with sessionmaker_of(request)() as s:
         rows = (await s.execute(stmt.order_by(SupportThread.waiting.desc(), SupportThread.updated_at.desc())
                                 .limit(limit))).all()
-        count = await s.scalar(select(func.count()).select_from(SupportThread).where(SupportThread.waiting))
+        count = await s.scalar(count_q)
     return {"waiting": count, "threads": [
         {"user_id": str(t.user_id), "email": email, "name": name, "phone": phone, "waiting": t.waiting,
          "with_staff": t.with_staff, "at": t.updated_at.isoformat(), "last": text[:120]}
@@ -171,8 +178,9 @@ async def threads(request: Request, waiting: bool = Query(default=False), limit:
 
 
 @router.get("/admin/support/{user_id}")
-async def one_thread(user_id: uuid.UUID, request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> dict:
+async def one_thread(user_id: uuid.UUID, request: Request, actor: User = Depends(require_roles(*STAFF_READ))) -> dict:
     async with sessionmaker_of(request)() as s:
+        await check_user(s, actor, user_id)
         t = await s.get(SupportThread, user_id)
         if t is None:
             raise ApiError(404, "CONVERSATION_NOT_FOUND", "no such conversation")
@@ -190,6 +198,7 @@ async def _existing(s: AsyncSession, user_id: uuid.UUID) -> SupportThread:
 async def reply(user_id: uuid.UUID, body: ReplyIn, request: Request,
                 actor: User = Depends(require_roles(*STAFF_WRITE))) -> None:
     async with transaction(request) as s:
+        await check_user(s, actor, user_id)
         thread = await _existing(s, user_id)
         await _say(s, thread, SupportSender.STAFF, body.body, author=actor.id)
         thread.with_staff, thread.waiting = True, False
@@ -201,6 +210,7 @@ async def reply(user_id: uuid.UUID, body: ReplyIn, request: Request,
 async def close(user_id: uuid.UUID, request: Request, actor: User = Depends(require_roles(*STAFF_WRITE))) -> None:
     """Hand the conversation back to the help bot."""
     async with transaction(request) as s:
+        await check_user(s, actor, user_id)
         thread = await _existing(s, user_id)
         if not thread.with_staff:
             return

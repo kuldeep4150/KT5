@@ -15,7 +15,7 @@ interface Detail {
   positions: { ticket: number; symbol: string; side: string; volume: string; price_open: string; profit: string | null }[];
   ledger: { entry_id: number; at: string; type: string; ledger: string; amount: string; description: string; reversed: boolean; reversible: boolean }[];
 }
-interface UserRow { id: string; email: string; full_name: string; phone: string | null; email_pending: boolean; role: string; status: string; kyc_status: string; accounts: number; referral_code: string | null; referred_by_email: string | null; referred_by_name: string | null; referred_by_code: string | null; referred_count: number; client_id: number | null }
+interface UserRow { id: string; email: string; full_name: string; phone: string | null; email_pending: boolean; role: string; status: string; kyc_status: string; accounts: number; referral_code: string | null; referred_by_email: string | null; referred_by_name: string | null; referred_by_code: string | null; referred_count: number; client_id: number | null; owner_admin_id: string | null; owner_email: string | null }
 
 export default function Clients({ writer, role }: { writer: boolean; role: string }) {
   const [view, setView] = useState<"accounts" | "users" | "ids">("accounts");
@@ -37,7 +37,7 @@ export default function Clients({ writer, role }: { writer: boolean; role: strin
         </span>
       }>
         <ErrorText text={accounts.error || users.error} />
-        {view === "ids" ? <AdminIds writer={writer} /> : <div className="max-h-72 overflow-auto">
+        {view === "ids" ? <AdminIds writer={writer} boss={role === "SUPERADMIN"} /> : <div className="max-h-72 overflow-auto">
           {view === "accounts" ? (
             <Table label="Accounts" head={["Account", "Client", "Referred by", "Group", "Balance", "Credit", "Status", ""]} empty={accounts.data?.length === 0}>
               {accounts.data?.map((a) => (
@@ -51,10 +51,10 @@ export default function Clients({ writer, role }: { writer: boolean; role: strin
               ))}
             </Table>
           ) : (
-            <Table label="Users" head={["Client ID", "Email", "Name", "Mobile", "Referral code", "Referred by", "Referred", "Role", "Status", "KYC", "Accounts", ""]} empty={users.data?.items.length === 0}>
+            <Table label="Users" head={["Client ID", "Admin", "Email", "Name", "Mobile", "Referral code", "Referred by", "Referred", "Role", "Status", "KYC", "Accounts", ""]} empty={users.data?.items.length === 0}>
               {users.data?.items.map((u) => (
                 <tr key={u.id} className="hover:bg-raised/60">
-                  <td className="td font-mono">{u.client_id ?? "—"}</td><td className="td">{u.email}{u.email_pending && <span className="text-warn"> · email not confirmed</span>}</td><td className="td">{u.full_name}</td>
+                  <td className="td font-mono">{u.client_id ?? "—"}</td><td className="td">{u.owner_email ?? "Company"}</td><td className="td">{u.email}{u.email_pending && <span className="text-warn"> · email not confirmed</span>}</td><td className="td">{u.full_name}</td>
                   <td className="td">{u.phone ?? "—"}</td><td className="td font-mono">{u.referral_code ?? "—"}</td>
                   <td className="td">{u.referred_by_email ? `${u.referred_by_name} · ${u.referred_by_email} (${u.referred_by_code})` : "—"}</td>
                   <td className="td">{u.referred_count}</td><td className="td">{u.role}</td><td className="td">{u.status}</td>
@@ -82,6 +82,17 @@ function UserEditor({ user, role, onClose, onSaved }: { user: UserRow; role: str
   ];
   const [values, setValues] = useState(() => toValues(fields, user as unknown as Record<string, unknown>));
   const [error, setError] = useState("");
+  const brokers = useLoad<{ id: string; email: string; name: string }[]>(role === "SUPERADMIN" ? "/api/v1/admin/admins" : null);
+  const [owner, setOwner] = useState(user.owner_admin_id ?? "");
+  const [ownerNote, setOwnerNote] = useState("");
+  const moveClient = async () => {
+    setOwnerNote("");
+    try {
+      await api.patch(`/api/v1/admin/users/${user.id}`, { owner_admin_id: owner || null });
+      setOwnerNote("Saved.");
+      onSaved();
+    } catch (e) { setOwnerNote(why(e)); }
+  };
   const [pw, setPw] = useState("");
   const [pwNote, setPwNote] = useState("");
   const { changes, errors } = diff(fields, user as unknown as Record<string, unknown>, values);
@@ -106,6 +117,19 @@ function UserEditor({ user, role, onClose, onSaved }: { user: UserRow; role: str
       <p className="my-2 text-muted">Suspending or closing a user signs them out immediately.</p>
       <ErrorText text={error || errors[0] || ""} />
       <button className="btn-primary w-full" disabled={!Object.keys(changes).length || errors.length > 0} onClick={save}>Save changes</button>
+      {role === "SUPERADMIN" && (
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="mb-1 font-semibold">Belongs to admin</p>
+          <div className="flex gap-2">
+            <select className="field flex-1" aria-label="Admin" value={owner} onChange={(e) => { setOwner(e.target.value); setOwnerNote(""); }}>
+              <option value="">Company client (no admin)</option>
+              {brokers.data?.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.email}</option>)}
+            </select>
+            <button className="btn" disabled={owner === (user.owner_admin_id ?? "")} onClick={() => void moveClient()}>Save</button>
+          </div>
+          {ownerNote && <p className="mt-1 text-muted">{ownerNote}</p>}
+        </div>
+      )}
       <div className="mt-3 border-t border-line pt-3">
         <p className="mb-1 font-semibold">Set a new password</p>
         <div className="flex gap-2">

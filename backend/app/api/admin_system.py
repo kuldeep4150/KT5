@@ -8,7 +8,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import case, func, select, text, true
 
-from app.api.deps import STAFF_READ, require_roles, sessionmaker_of
+from app.api.deps import GLOBAL_READ, require_roles, sessionmaker_of
 from app.core.config import get_settings
 from app.models import AuditLog, BridgeEvent, BridgeSource, Deal, Instrument, Position, TradingAccount, User
 from app.models.enums import BridgeStatus, PositionStatus
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/v1/admin", tags=["admin-system"])
 
 
 @router.get("/overview")
-async def overview(request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> dict:
+async def overview(request: Request, _: User = Depends(require_roles(*GLOBAL_READ))) -> dict:
     async with sessionmaker_of(request)() as s:
         house = (await s.execute(text(
             # every client's main wallet is its own ledger: they are shown as one total
@@ -44,7 +44,7 @@ def _usd(value: Decimal, currency: object) -> Decimal:
 
 
 @router.get("/performance")
-async def performance(request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> dict:
+async def performance(request: Request, _: User = Depends(require_roles(*GLOBAL_READ))) -> dict:
     """How the clients are doing, in USD: the running (floating) result of open positions right now,
     and the realized result of closed trades for today, 7 days, 30 days and all time.
     B-book: what clients win the house loses and the other way round; commission is the house's income."""
@@ -85,7 +85,7 @@ async def performance(request: Request, _: User = Depends(require_roles(*STAFF_R
 
 @router.get("/bridge")
 async def bridge(request: Request, limit: int = Query(default=50, ge=1, le=500),
-                 _: User = Depends(require_roles(*STAFF_READ))) -> dict:
+                 _: User = Depends(require_roles(*GLOBAL_READ))) -> dict:
     now = datetime.now(UTC)
     timeout_s = get_settings().bridge_heartbeat_timeout_ms / 1000
     market = getattr(request.app.state, "market", None)
@@ -132,7 +132,7 @@ async def bridge(request: Request, limit: int = Query(default=50, ge=1, le=500),
 async def audit_log(request: Request, entity_type: str | None = Query(default=None, max_length=48),
                     entity_id: str | None = Query(default=None, max_length=64),
                     before_id: int | None = Query(default=None, ge=1), limit: int = Query(default=100, ge=1, le=500),
-                    _: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
+                    _: User = Depends(require_roles(*GLOBAL_READ))) -> list[dict]:
     q = select(AuditLog, User.email).outerjoin(User, User.id == AuditLog.actor_user_id)
     if entity_type:
         q = q.where(AuditLog.entity_type == entity_type)

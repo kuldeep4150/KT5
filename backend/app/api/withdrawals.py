@@ -18,8 +18,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
-    STAFF_READ,
-    STAFF_WRITE,
+    GLOBAL_READ,
+    GLOBAL_WRITE,
     client_ip,
     current_user,
     limiter_of,
@@ -135,7 +135,7 @@ async def request_withdrawal(body: WithdrawalIn, request: Request, user: User = 
 @router.get("/admin/withdrawals")
 async def admin_withdrawals(request: Request, state: WithdrawalStatus = WithdrawalStatus.PENDING,
                             limit: int = Query(default=100, ge=1, le=500),
-                            actor: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
+                            actor: User = Depends(require_roles(*GLOBAL_READ))) -> list[dict]:
     """Waiting ones oldest first; decided ones newest first."""
     order = WithdrawalRequest.id.asc() if state == WithdrawalStatus.PENDING else WithdrawalRequest.id.desc()
     async with sessionmaker_of(request)() as s:
@@ -161,7 +161,7 @@ async def _pending(s: AsyncSession, withdrawal_id: int, actor: User) -> Withdraw
 
 @router.post("/admin/withdrawals/{withdrawal_id}/paid")
 async def paid(withdrawal_id: int, body: PaidIn, request: Request,
-               actor: User = Depends(require_roles(*STAFF_WRITE))) -> dict:
+               actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> dict:
     """Record that it has been paid from the company's wallet. The account was debited already."""
     try:
         async with transaction(request) as s:
@@ -186,7 +186,7 @@ async def paid(withdrawal_id: int, body: PaidIn, request: Request,
 
 @router.post("/admin/withdrawals/{withdrawal_id}/reject")
 async def refuse(withdrawal_id: int, body: RefuseIn, request: Request,
-                 actor: User = Depends(require_roles(*STAFF_WRITE))) -> dict:
+                 actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> dict:
     """Reject, and put the amount back where it was taken from."""
     async with transaction(request) as s:
         w = await _pending(s, withdrawal_id, actor)

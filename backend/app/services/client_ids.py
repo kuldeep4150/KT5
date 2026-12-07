@@ -50,7 +50,7 @@ def to_out(u: User, creator_email: str | None, accounts: int = 0) -> ClientIdOut
 
 
 async def create(s: AsyncSession, *, admin: User, full_name: str, phone: str | None, email: str | None,
-                 ip: str | None) -> ClientIdCreated:
+                 ip: str | None, owner_admin_id: uuid.UUID | None = None) -> ClientIdCreated:
     client_id = int(await s.scalar(text("SELECT nextval('client_id_seq')")))
     address = (email or "").strip().lower() or f"id{client_id}{NO_EMAIL}"
     code = _new_code()
@@ -58,6 +58,7 @@ async def create(s: AsyncSession, *, admin: User, full_name: str, phone: str | N
                 full_name=full_name.strip(), phone=phone, role=UserRole.CLIENT, status=UserStatus.ACTIVE,
                 kyc_status=KycStatus.NONE, email_pending=False, client_id=client_id,
                 created_by_admin_id=admin.id, activation_hash=_hash(code),
+                owner_admin_id=admin.id if admin.role == UserRole.ADMIN else owner_admin_id,
                 activation_expires_at=datetime.now(UTC) + timedelta(days=CODE_VALID_DAYS))
     s.add(user)
     try:
@@ -73,7 +74,8 @@ async def create(s: AsyncSession, *, admin: User, full_name: str, phone: str | N
 
 async def new_code_for(s: AsyncSession, *, admin: User, user_id: uuid.UUID, ip: str | None) -> ClientIdCreated:
     user = await s.scalar(select(User).where(User.id == user_id).with_for_update())
-    if user is None or user.created_by_admin_id is None:
+    if user is None or user.created_by_admin_id is None or (
+            admin.role == UserRole.ADMIN and user.owner_admin_id != admin.id):
         raise ApiError(404, "ID_NOT_FOUND", "no such admin-created ID")
     if user.activated_at is not None:
         raise ApiError(409, "ALREADY_ACTIVATED", "the client already set a password for this ID")
@@ -104,13 +106,14 @@ async def activate(s: AsyncSession, *, client_id: int, code: str, password: str,
     await s.flush()
 
 
-async def listing(s: AsyncSession, *, limit: int = 200) -> list[ClientIdOut]:
+async def listing(s: AsyncSession, *, actor: User, limit: int = 200) -> list[ClientIdOut]:
     creator = User.__table__.alias("c")
     n_accounts = (select(func.count()).select_from(TradingAccount)
                   .where(TradingAccount.user_id == User.id).scalar_subquery())
     rows = (await s.execute(
         select(User, creator.c.email, n_accounts)
         .outerjoin(creator, creator.c.id == User.created_by_admin_id)
-        .where(User.created_by_admin_id.is_not(None))
+        .where(User.created_by_admin_id.is_not(None), *([User.owner_admin_id == actor.id]
+                                                        if actor.role == UserRole.ADMIN else []))
         .order_by(User.created_at.desc()).limit(limit))).all()
     return [to_out(u, c_email, n) for u, c_email, n in rows]

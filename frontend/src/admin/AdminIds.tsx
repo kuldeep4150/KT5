@@ -11,7 +11,7 @@ interface IdRow {
 }
 interface Created extends IdRow { activation_code: string }
 
-export default function AdminIds({ writer }: { writer: boolean }) {
+export default function AdminIds({ writer, boss }: { writer: boolean; boss: boolean }) {
   const list = useLoad<IdRow[]>("/api/v1/admin/client-ids");
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState<Created | null>(null);
@@ -42,13 +42,15 @@ export default function AdminIds({ writer }: { writer: boolean }) {
           ))}
         </Table>
       </div>
-      {open && <CreateModal onClose={() => setOpen(false)} onCreated={(c) => { setOpen(false); setShown(c); list.reload(); }} />}
+      {open && <CreateModal boss={boss} onClose={() => setOpen(false)} onCreated={(c) => { setOpen(false); setShown(c); list.reload(); }} />}
       {shown && <CodeModal c={shown} onClose={() => setShown(null)} />}
     </>
   );
 }
 
-function CreateModal({ onClose, onCreated }: { onClose(): void; onCreated(c: Created): void }) {
+function CreateModal({ boss, onClose, onCreated }: { boss: boolean; onClose(): void; onCreated(c: Created): void }) {
+  const brokers = useLoad<{ id: string; email: string; name: string }[]>(boss ? "/api/v1/admin/admins" : null);
+  const [owner, setOwner] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -59,7 +61,7 @@ function CreateModal({ onClose, onCreated }: { onClose(): void; onCreated(c: Cre
     setError("");
     try {
       onCreated(await api.post<Created>("/api/v1/admin/client-ids", {
-        full_name: name, ...(phone.trim() ? { phone: phone.trim() } : {}), ...(email.trim() ? { email: email.trim() } : {}),
+        full_name: name, ...(phone.trim() ? { phone: phone.trim() } : {}), ...(email.trim() ? { email: email.trim() } : {}), ...(owner ? { owner_admin_id: owner } : {}),
       }));
     } catch (e) { setError(why(e)); setBusy(false); }
   };
@@ -68,6 +70,14 @@ function CreateModal({ onClose, onCreated }: { onClose(): void; onCreated(c: Cre
       <label className="mb-2 block">Client name<input className="field mt-1 w-full" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
       <label className="mb-2 block">Mobile (optional)<input className="field mt-1 w-full" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+971 50 123 4567" /></label>
       <label className="mb-2 block">Email (optional)<input className="field mt-1 w-full" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      {boss && (
+        <label className="mb-2 block">Belongs to admin (optional)
+          <select className="field mt-1 w-full" value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">Company client (no admin)</option>
+            {brokers.data?.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.email}</option>)}
+          </select>
+        </label>
+      )}
       <p className="mb-2 text-muted">A new client ID and a one-time activation code are made. Give both to the client.</p>
       <ErrorText text={error} />
       <button className="btn-primary w-full" disabled={busy || !name.trim()} onClick={() => void save()}>Create ID</button>

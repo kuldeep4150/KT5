@@ -10,7 +10,7 @@ from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_ops import _market, _state
-from app.api.deps import STAFF_READ, client_ip, current_user, limiter_of, require_roles, sessionmaker_of, transaction
+from app.api.deps import GLOBAL_READ, client_ip, current_user, limiter_of, require_roles, sessionmaker_of, transaction
 from app.core.errors import ApiError
 from app.models import JournalEntry, JournalLine, LedgerAccount, TradingAccount, User, Wallet
 from app.models.enums import ActorType
@@ -89,7 +89,7 @@ async def transfer(body: TransferIn, request: Request, user: User = Depends(curr
 @router.get("/admin/client-wallets")
 async def client_wallets(request: Request, q: str = Query(default="", max_length=100),
                          limit: int = Query(default=200, ge=1, le=500),
-                         _: User = Depends(require_roles(*STAFF_READ))) -> dict:
+                         _: User = Depends(require_roles(*GLOBAL_READ))) -> dict:
     """Every client's main wallet with its balance, and the total held in all of them."""
     sums = (select(LedgerAccount.wallet_number.label("number"),
                    func.sum(JournalLine.credit - JournalLine.debit).label("balance"))
@@ -110,7 +110,7 @@ async def client_wallets(request: Request, q: str = Query(default="", max_length
 
 
 @router.get("/admin/client-wallets/{number}")
-async def client_wallet(number: int, request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> dict:
+async def client_wallet(number: int, request: Request, _: User = Depends(require_roles(*GLOBAL_READ))) -> dict:
     async with sessionmaker_of(request)() as s:
         w = await s.get(Wallet, number)
         if w is None:

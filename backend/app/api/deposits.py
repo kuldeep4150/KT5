@@ -21,8 +21,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
-    STAFF_READ,
-    STAFF_WRITE,
+    GLOBAL_READ,
+    GLOBAL_WRITE,
     client_ip,
     current_user,
     limiter_of,
@@ -166,7 +166,7 @@ async def report_deposit(body: DepositIn, request: Request, user: User = Depends
 
 # ------------------------------------------------------------------ back office
 @router.get("/admin/wallets")
-async def admin_wallets(request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
+async def admin_wallets(request: Request, _: User = Depends(require_roles(*GLOBAL_READ))) -> list[dict]:
     async with sessionmaker_of(request)() as s:
         rows = (await s.scalars(select(DepositWallet).order_by(DepositWallet.network))).all()
     return [_wallet(w) for w in rows]
@@ -215,7 +215,7 @@ async def set_wallet(network: CryptoNetwork, body: WalletIn, request: Request,
 @router.get("/admin/deposits")
 async def admin_deposits(request: Request, state: DepositStatus = DepositStatus.PENDING,
                          limit: int = Query(default=100, ge=1, le=500),
-                         actor: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
+                         actor: User = Depends(require_roles(*GLOBAL_READ))) -> list[dict]:
     """Waiting ones oldest first; decided ones newest first."""
     order = DepositRequest.id.asc() if state == DepositStatus.PENDING else DepositRequest.id.desc()
     async with sessionmaker_of(request)() as s:
@@ -243,7 +243,7 @@ async def _pending(s: AsyncSession, deposit_id: int, actor: User) -> DepositRequ
 
 @router.post("/admin/deposits/{deposit_id}/approve")
 async def approve(deposit_id: int, body: ApproveIn, request: Request,
-                  actor: User = Depends(require_roles(*STAFF_WRITE))) -> dict:
+                  actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> dict:
     """Credit the client's main wallet with the amount that really arrived (1 USDT = 1 USD)."""
     amount = Decimal(body.amount)
     if amount <= 0:
@@ -268,7 +268,7 @@ async def approve(deposit_id: int, body: ApproveIn, request: Request,
 
 @router.post("/admin/deposits/{deposit_id}/reject")
 async def reject(deposit_id: int, body: RejectIn, request: Request,
-                 actor: User = Depends(require_roles(*STAFF_WRITE))) -> dict:
+                 actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> dict:
     async with transaction(request) as s:
         d = await _pending(s, deposit_id, actor)
         d.status, d.comment = DepositStatus.REJECTED, body.comment

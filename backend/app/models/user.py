@@ -55,6 +55,8 @@ class User(TimestampMixin, Base):
     client_id: Mapped[int] = mapped_column(BigInteger, nullable=False, unique=True,
                                            server_default=text("nextval('client_id_seq')"))
     # IDs created in the back office: who made it, and the one-time code that lets the client set a password
+    # the sub-broker (ADMIN) this client belongs to; empty = the company's own client (SUPERADMIN only)
+    owner_admin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     created_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     activation_hash: Mapped[str | None] = mapped_column(CHAR(64))
     activation_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

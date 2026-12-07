@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.api.deps import STAFF_READ, STAFF_WRITE, client_ip, require_roles, sessionmaker_of, transaction
+from app.api.scope import check_login, own_clients, scoped
 from app.core.errors import ApiError
 from app.models import (
     AccountGroup,
@@ -73,6 +74,7 @@ async def _foreign_account(s: AsyncSession, login: int, actor: User) -> TradingA
     acct = await s.get(TradingAccount, login)
     if acct is None:
         raise ApiError(404, "ACCOUNT_NOT_FOUND", "no such account")
+    await check_login(s, actor, login)
     if acct.user_id == actor.id:
         raise ApiError(403, "SELF_DEALING", "you cannot operate on your own account")
     return acct
@@ -113,7 +115,7 @@ async def _state(s: AsyncSession, market, acct: TradingAccount, *, live_only: bo
 @router.get("/accounts")
 async def search_accounts(request: Request, q: str = Query(default="", max_length=100),
                           limit: int = Query(default=50, ge=1, le=200),
-                          _: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
+                          actor: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
     """By account number, email or name (matched literally)."""
     referrer = aliased(User)
     stmt = (select(TradingAccount, User.email, User.full_name, AccountGroup.name,
@@ -121,6 +123,8 @@ async def search_accounts(request: Request, q: str = Query(default="", max_lengt
             .join(User, User.id == TradingAccount.user_id)
             .join(AccountGroup, AccountGroup.id == TradingAccount.group_id)
             .outerjoin(referrer, referrer.id == User.referred_by_id))
+    if (mine := own_clients(actor)) is not None:
+        stmt = stmt.where(mine)
     if q.strip():
         escaped = q.strip().replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
         like = f"%{escaped}%"
@@ -139,6 +143,7 @@ async def search_accounts(request: Request, q: str = Query(default="", max_lengt
 async def account_detail(login: int, request: Request, actor: User = Depends(require_roles(*STAFF_READ))) -> dict:
     market = _market(request)
     async with sessionmaker_of(request)() as s:
+        await check_login(s, actor, login)
         acct = await s.get(TradingAccount, login)
         if acct is None:
             raise ApiError(404, "ACCOUNT_NOT_FOUND", "no such account")
@@ -269,7 +274,7 @@ async def open_position_count(s: AsyncSession, instrument_id: int) -> int:
 
 # ------------------------------------------------------------------ every open position
 @router.get("/positions")
-async def all_open_positions(request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
+async def all_open_positions(request: Request, actor: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
     """Every client's open positions in one list, each with the client and account figures (live valuation)."""
     market = _market(request)
     out: list[dict] = []
@@ -278,7 +283,8 @@ async def all_open_positions(request: Request, _: User = Depends(require_roles(*
             select(TradingAccount, User.email, User.full_name, AccountGroup.name)
             .join(User, User.id == TradingAccount.user_id)
             .join(AccountGroup, AccountGroup.id == TradingAccount.group_id)
-            .where(TradingAccount.login.in_(select(Position.account_login).where(Position.status == PositionStatus.OPEN)))
+            .where(TradingAccount.login.in_(select(Position.account_login).where(Position.status == PositionStatus.OPEN)),
+                   *([own_clients(actor)] if scoped(actor) else []))
             .order_by(TradingAccount.login))).all()
         for acct, email, name, group in accounts:
             state = await _state(s, market, acct, live_only=False)

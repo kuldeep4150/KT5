@@ -7,7 +7,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import case, func, select
 
-from app.api.deps import STAFF_READ, require_roles, sessionmaker_of
+from app.api.deps import GLOBAL_READ, require_roles, sessionmaker_of
 from app.core.errors import ApiError
 from app.models import AccountGroup, Instrument, Position, RiskEvent, TradingAccount, User
 from app.models.enums import PositionStatus, Side
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/v1/admin/risk", tags=["admin-risk"])
 
 @router.get("/accounts")
 async def accounts_at_risk(request: Request, limit: int = Query(default=100, ge=1, le=1000),
-                           _: User = Depends(require_roles(*STAFF_READ))) -> list[dict[str, object]]:
+                           _: User = Depends(require_roles(*GLOBAL_READ))) -> list[dict[str, object]]:
     """Accounts with open positions, lowest margin level first (live valuation)."""
     risk = getattr(request.app.state, "risk", None)
     if risk is None:
@@ -41,7 +41,7 @@ def _lots(v: Decimal) -> str:
 
 
 @router.get("/exposure")
-async def exposure(request: Request, _: User = Depends(require_roles(*STAFF_READ))) -> list[dict[str, object]]:
+async def exposure(request: Request, _: User = Depends(require_roles(*GLOBAL_READ))) -> list[dict[str, object]]:
     """B-book exposure per symbol, in STANDARD lots (a cent lot counts 0.01).
     `house_net_lots` is the house's side: the opposite of the clients'."""
     lots = Position.volume * AccountGroup.lot_multiplier
@@ -61,7 +61,7 @@ async def exposure(request: Request, _: User = Depends(require_roles(*STAFF_READ
 
 @router.get("/events")
 async def events(request: Request, login: int | None = None, limit: int = Query(default=100, ge=1, le=1000),
-                 _: User = Depends(require_roles(*STAFF_READ))) -> list[dict[str, object]]:
+                 _: User = Depends(require_roles(*GLOBAL_READ))) -> list[dict[str, object]]:
     q = select(RiskEvent).order_by(RiskEvent.id.desc()).limit(limit)
     if login is not None:
         q = q.where(RiskEvent.account_login == login)

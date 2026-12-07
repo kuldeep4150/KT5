@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 import { useSession } from "../store/me";
 import { useUi } from "../store/ui";
+import AdminActivity from "./AdminActivity";
 import Clients from "./Clients";
 import Deposits from "./Deposits";
 import Email from "./Email";
@@ -16,11 +17,15 @@ import { Groups, Symbols } from "./Settings";
 import { Audit, Bridge } from "./System";
 import Withdrawals from "./Withdrawals";
 
-const TABS = ["Overview", "Positions", "Clients", "Deposits", "Withdrawals", "Support", "Ledgers", "Symbols", "Groups & limits", "Price feed", "Email", "Audit"] as const;
+const ALL_TABS = ["Overview", "Positions", "Clients", "Deposits", "Withdrawals", "Support", "Ledgers", "Symbols", "Groups & limits", "Price feed", "Email", "Audit", "Admin Activity"] as const;
+type Tab = (typeof ALL_TABS)[number];
+// An ADMIN is a sub-broker: only their own clients, never the company's money, prices or settings.
+const BROKER_TABS: Tab[] = ["Positions", "Clients", "Support", "Admin Activity"];
 
 export default function AdminApp() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Overview");
   const me = useSession((s) => s.me)!;
+  const TABS = me.role === "ADMIN" ? BROKER_TABS : ALL_TABS.filter((t) => t !== "Admin Activity" || me.role === "SUPERADMIN");
+  const [tab, setTab] = useState<Tab>(TABS[0]);
   const writer = canWrite(me.role); // the server enforces this; the UI only reflects it
   const waiting = useLoad<Threads>("/api/v1/admin/support?waiting=true&limit=1", 15_000).data?.waiting ?? 0;
   return (
@@ -52,6 +57,7 @@ export default function AdminApp() {
         {tab === "Price feed" && <Bridge />}
         {tab === "Email" && <Email boss={me.role === "SUPERADMIN"} />}
         {tab === "Audit" && <Audit />}
+        {tab === "Admin Activity" && <AdminActivity boss={me.role === "SUPERADMIN"} />}
       </main>
     </div>
   );

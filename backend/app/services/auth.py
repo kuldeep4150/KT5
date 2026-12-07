@@ -54,6 +54,13 @@ async def get_user_by_email(s: AsyncSession, email: str) -> User | None:
     return await s.scalar(select(User).where(func.lower(User.email) == ident))
 
 
+def _owner_of(referrer: User | None) -> uuid.UUID | None:
+    """A client who joins with an ADMIN's code belongs to that admin; with a client's code, to that client's admin."""
+    if referrer is None:
+        return None
+    return referrer.id if referrer.role == UserRole.ADMIN else referrer.owner_admin_id
+
+
 async def register(s: AsyncSession, *, email: str, password: str, full_name: str,
                    country: str | None, phone: str | None, ip: str | None, confirm_email: bool = False,
                    referral_code: str | None = None) -> User:
@@ -74,6 +81,7 @@ async def register(s: AsyncSession, *, email: str, password: str, full_name: str
         existing.country = country.upper() if country else None
         if referrer is not None and existing.referred_by_id is None and referrer.id != existing.id:
             existing.referred_by_id = referrer.id
+            existing.owner_admin_id = existing.owner_admin_id or _owner_of(referrer)
         audit(s, actor_type=ActorType.USER, actor_user_id=existing.id, action="user.register_again",
               entity_type="user", entity_id=str(existing.id), after={"email": email}, ip=ip)
         await s.flush()
@@ -82,7 +90,8 @@ async def register(s: AsyncSession, *, email: str, password: str, full_name: str
     user = User(email=email, password_hash=await hash_password_async(password), full_name=full_name.strip(),
                 country=country.upper() if country else None, phone=phone, role=UserRole.CLIENT,
                 status=UserStatus.ACTIVE, kyc_status=KycStatus.NONE, email_pending=confirm_email,
-                referred_by_id=referrer.id if referrer else None)
+                referred_by_id=referrer.id if referrer else None,
+                owner_admin_id=_owner_of(referrer))
     s.add(user)
     try:
         await s.flush()

@@ -101,3 +101,7 @@ def require_roles(*roles: UserRole) -> Callable[..., Coroutine[Any, Any, User]]:
 
 STAFF_READ = (UserRole.DEALER, UserRole.RISK_MANAGER, UserRole.ADMIN, UserRole.SUPERADMIN)
 STAFF_WRITE = (UserRole.ADMIN, UserRole.SUPERADMIN)
+# Company-wide screens and settings. An ADMIN is a sub-broker: they see only their own clients (api/scope.py)
+# and never the company's money, prices or configuration.
+GLOBAL_READ = (UserRole.DEALER, UserRole.RISK_MANAGER, UserRole.SUPERADMIN)
+GLOBAL_WRITE = (UserRole.SUPERADMIN,)

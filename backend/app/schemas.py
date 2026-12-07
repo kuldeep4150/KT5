@@ -293,6 +293,8 @@ class AdminUserOut(UserOut):
     referred_by_name: str | None = None
     referred_by_code: str | None = None
     referred_count: int = 0
+    owner_admin_id: uuid.UUID | None = None
+    owner_email: str | None = None
 
 
 class ActivateIn(_In):
@@ -305,6 +307,7 @@ class CreateClientIdIn(_In):
     full_name: str = Field(min_length=1, max_length=200)
     phone: str | None = Phone
     email: EmailStr | None = None
+    owner_admin_id: uuid.UUID | None = None  # SUPERADMIN only: the sub-broker this ID belongs to
 
 
 class ClientIdOut(BaseModel):
@@ -347,6 +350,7 @@ class AdminUserPatch(_In):
     full_name: str | None = Field(default=None, min_length=1, max_length=200)
     country: str | None = Country
     phone: str | None = Phone
+    owner_admin_id: uuid.UUID | None = None  # SUPERADMIN only; null = the company's own client
 
 
 class AdminSetPasswordIn(_In):

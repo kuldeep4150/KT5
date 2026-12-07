@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import String, cast, func, or_, select
 
-from app.api.deps import STAFF_READ, require_roles, sessionmaker_of
+from app.api.deps import GLOBAL_READ, require_roles, sessionmaker_of
 from app.core.errors import ApiError
 from app.models import JournalEntry, JournalLine, LedgerAccount, TradingAccount, User
 from app.models.enums import Currency, JournalEntryType, LedgerPurpose
@@ -22,7 +22,7 @@ async def ledger(request: Request, currency: Currency,
                  q: str = Query(default="", max_length=100),
                  start: date | None = None, end: date | None = None,
                  limit: int = Query(default=200, ge=1, le=500), offset: int = Query(default=0, ge=0),
-                 _: User = Depends(require_roles(*STAFF_READ))) -> dict:
+                 _: User = Depends(require_roles(*GLOBAL_READ))) -> dict:
     """Client money movements in one currency, newest first, with totals per type for the same
     filter (not just the page shown) and what clients of that currency hold now.
     `q` = account number, email or name; `start` and `end` are UTC days, both included."""
