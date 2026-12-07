@@ -73,8 +73,8 @@ async def test_message(request: Request, actor: User = Depends(require_roles(*BO
                        headers={"Retry-After": str(wait)})
     async with sessionmaker_of(request)() as s:
         chosen = await mailer.sender(s)
-    problem = await mailer.deliver(actor.email, "Pred X test email",
-                                   "This is a test from the Pred X back office. Email sending works.", chosen)
+    problem = await mailer.deliver(actor.email, "KT5 test email",
+                                   "This is a test from the KT5 back office. Email sending works.", chosen)
     if problem:
         raise ApiError(502, "EMAIL_SEND_FAILED", problem)
     return {"sent_to": actor.email}

@@ -41,6 +41,6 @@ def matching_counter(secret: str, code: str, at: float) -> int | None:
     return found
 
 
-def provisioning_uri(secret: str, account: str, issuer: str = "Pred X") -> str:
+def provisioning_uri(secret: str, account: str, issuer: str = "KT5") -> str:
     return (f"otpauth://totp/{issuer}:{quote(account, safe='')}?secret={secret}&issuer={issuer}"
             f"&digits={DIGITS}&period={PERIOD_S}")

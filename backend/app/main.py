@@ -134,7 +134,7 @@ def create_app(market: MarketServices | None = None, *, sessionmaker: async_sess
     Tests: pass any of market / sessionmaker / redis to inject them."""
     st = get_settings()
     docs = {} if st.env == "dev" else {"docs_url": None, "redoc_url": None, "openapi_url": None}
-    app = FastAPI(title="Pred X Trading Platform", version="0.1.0", lifespan=_lifespan, **docs)
+    app = FastAPI(title="KT5 Trading Platform", version="0.1.0", lifespan=_lifespan, **docs)
     app.state.injected = market is not None or sessionmaker is not None or redis is not None
     app.state.market = market
     app.state.sessionmaker = sessionmaker

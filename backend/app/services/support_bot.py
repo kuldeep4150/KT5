@@ -1,4 +1,4 @@
-"""The help bot: fixed answers about Pred X, chosen by the words in a question.
+"""The help bot: fixed answers about KT5, chosen by the words in a question.
 
 It never guesses. A reported problem, a request for a person, or a question it has no answer for
 goes to the team. Keep every answer true to how the platform really works."""
