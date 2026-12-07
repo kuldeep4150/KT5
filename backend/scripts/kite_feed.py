@@ -1,4 +1,4 @@
-"""Live NIFTY, BANKNIFTY and MCX gold futures (current contracts) plus Nifty shares from Zerodha Kite Connect -> KT5 gateway.
+"""Live NIFTY, BANKNIFTY and MCX gold and silver futures (current contracts) plus Nifty shares from Zerodha Kite Connect -> KT5 gateway.
 
 Speaks KT5 Bridge Protocol v1 (same as bridge_sim.py), so the gateway, charts,
 Market Watch and stale checks work unchanged. Read-only: it never places orders.
@@ -56,6 +56,7 @@ FUTURES = {
     "BANKNIFTY-I": ("NFO", "BANKNIFTY"),
     "GOLD-I": ("MCX", "GOLD"),
     "GOLDM-I": ("MCX", "GOLDM"),
+    "SILVER-I": ("MCX", "SILVER"),
 }
 
 
@@ -121,6 +122,30 @@ async def run(args: argparse.Namespace) -> None:
                 names[i["instrument_token"]] = i["tradingsymbol"]
         print(f"Feeding {len(names) - n_futures} shares")
     tokens = list(names)
+    rolled = {"day": date.today()}
+
+    def roll_if_new_day() -> None:
+        """After midnight, move futures to the nearest non-expired contract (drops an expired one)."""
+        if date.today() == rolled["day"]:
+            return
+        rolled["day"] = date.today()
+        try:
+            fresh = current_contracts(kite)
+        except SystemExit:
+            return
+        old_fut = [t for t, s_ in names.items() if s_ in FUTURES]
+        if set(old_fut) == set(fresh):
+            return
+        for t in old_fut:
+            names.pop(t, None)
+        names.update(fresh)
+        tokens[:] = list(names)
+        try:
+            ticker.unsubscribe(old_fut)
+            ticker.subscribe(list(fresh))
+            ticker.set_mode(ticker.MODE_FULL, list(fresh))
+        except Exception as e:  # noqa: BLE001
+            print(f"could not switch contracts live ({e}); restart the feed")
 
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue(maxsize=5000)
@@ -182,6 +207,7 @@ async def run(args: argparse.Namespace) -> None:
                 except asyncio.TimeoutError:
                     pass
                 now = time.monotonic()
+                roll_if_new_day()
                 if now - last_hb >= 1:
                     # Quiet-but-live shares: re-send the unchanged quote (refresh=1) so they don't go STALE.
                     for sym, it in last.items():
