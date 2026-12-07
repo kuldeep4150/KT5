@@ -1,4 +1,4 @@
-"""Live NIFTY current-month future from Zerodha Kite Connect -> KT5 gateway.
+"""Live NIFTY, BANKNIFTY and MCX gold and silver futures (current contracts) plus Nifty shares from Zerodha Kite Connect -> KT5 gateway.
 
 Speaks KT5 Bridge Protocol v1 (same as bridge_sim.py), so the gateway, charts,
 Market Watch and stale checks work unchanged. Read-only: it never places orders.
@@ -22,11 +22,22 @@ import struct
 import time
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
+from pathlib import Path
 
 import orjson
 
 SYMBOL = "NIFTY-I"  # must equal instruments.source_symbol for NIFTY
 Q = Decimal("0.01")
+
+
+SAVED = Path(__file__).resolve().parents[2] / "infra" / "kite.env"
+
+
+def load_saved() -> dict:
+    try:
+        return orjson.loads(SAVED.read_bytes())
+    except (OSError, ValueError):
+        return {}
 
 
 def frame(obj: dict) -> bytes:
@@ -39,22 +50,42 @@ async def read_frame(reader: asyncio.StreamReader) -> dict:
     return orjson.loads(await reader.readexactly(n))
 
 
-def current_contract(kite) -> tuple[int, str]:
-    """Nearest non-expired NIFTY future on NFO -> (instrument_token, tradingsymbol)."""
+# feed symbol (instruments.source_symbol) -> (Kite exchange, Kite name)
+FUTURES = {
+    "NIFTY-I": ("NFO", "NIFTY"),
+    "BANKNIFTY-I": ("NFO", "BANKNIFTY"),
+    "GOLD-I": ("MCX", "GOLD"),
+    "GOLDM-I": ("MCX", "GOLDM"),
+    "SILVER-I": ("MCX", "SILVER"),
+}
+
+
+def current_contracts(kite) -> dict[int, str]:
+    """Nearest non-expired future of each name in FUTURES -> {instrument_token: feed symbol}."""
     today = date.today()
-    futs = [i for i in kite.instruments("NFO")
-            if i["name"] == "NIFTY" and i["instrument_type"] == "FUT" and i["expiry"] >= today]
-    if not futs:
-        raise SystemExit("No NIFTY future found on NFO. Check the Kite login/token.")
-    c = min(futs, key=lambda i: i["expiry"])
-    return c["instrument_token"], c["tradingsymbol"]
+    out: dict[int, str] = {}
+    cache: dict[str, list] = {}
+    for sym, (exchange, name) in FUTURES.items():
+        if exchange not in cache:
+            cache[exchange] = kite.instruments(exchange)
+        futs = [i for i in cache[exchange]
+                if i["name"] == name and i["instrument_type"] == "FUT" and i["expiry"] >= today]
+        if not futs:
+            print(f"WARNING: no {name} future found on {exchange}; {sym} will stay empty.")
+            continue
+        c = min(futs, key=lambda i: i["expiry"])
+        out[c["instrument_token"]] = sym
+        print(f"Feeding {c['tradingsymbol']} (token {c['instrument_token']}) as {sym}")
+    if not out:
+        raise SystemExit("No futures found. Check the Kite login/token.")
+    return out
 
 
 def px(v) -> str:
     return str(Decimal(str(v)).quantize(Q, ROUND_HALF_EVEN))
 
 
-def to_item(seq: int, t: dict) -> list | None:
+def to_item(seq: int, t: dict, symbol: str = SYMBOL) -> list | None:
     last = t.get("last_price") or 0
     depth = t.get("depth") or {}
     bid = (depth.get("buy") or [{}])[0].get("price") or last
@@ -65,20 +96,56 @@ def to_item(seq: int, t: dict) -> list | None:
         bid = ask = last
     ohlc = t.get("ohlc") or {}
     hi, lo = ohlc.get("high"), ohlc.get("low")
-    return [seq, SYMBOL, px(bid), px(ask), px(hi) if hi else "", px(lo) if lo else "",
+    return [seq, symbol, px(bid), px(ask), px(hi) if hi else "", px(lo) if lo else "",
             int(time.time() * 1000), 0]
 
 
 async def run(args: argparse.Namespace) -> None:
     from kiteconnect import KiteConnect, KiteTicker
 
-    api_key, token = os.environ.get("KITE_API_KEY"), os.environ.get("KITE_ACCESS_TOKEN")
+    saved = load_saved()
+    api_key = os.environ.get("KITE_API_KEY") or saved.get("KITE_API_KEY")
+    token = os.environ.get("KITE_ACCESS_TOKEN") or saved.get("KITE_ACCESS_TOKEN")
     if not api_key or not token:
-        raise SystemExit("Set KITE_API_KEY and KITE_ACCESS_TOKEN first.")
+        raise SystemExit("No Kite login found. Run 'Kite login.cmd' first.")
+    if saved.get("KITE_TOKEN_DATE") not in (None, date.today().isoformat()) and not os.environ.get("KITE_ACCESS_TOKEN"):
+        raise SystemExit("The saved Kite login is from an earlier day. Run 'Kite login.cmd' again.")
     kite = KiteConnect(api_key=api_key)
     kite.set_access_token(token)
-    inst_token, tsym = current_contract(kite)
-    print(f"Feeding {tsym} (token {inst_token}) as {SYMBOL}")
+    names = current_contracts(kite)
+    n_futures = len(names)
+    stocks_file = SAVED.parent / "kite_stocks.txt"
+    if stocks_file.is_file():
+        want = set(stocks_file.read_text().split())
+        for i in kite.instruments("NSE"):
+            if i["tradingsymbol"] in want and i["instrument_type"] == "EQ":
+                names[i["instrument_token"]] = i["tradingsymbol"]
+        print(f"Feeding {len(names) - n_futures} shares")
+    tokens = list(names)
+    rolled = {"day": date.today()}
+
+    def roll_if_new_day() -> None:
+        """After midnight, move futures to the nearest non-expired contract (drops an expired one)."""
+        if date.today() == rolled["day"]:
+            return
+        rolled["day"] = date.today()
+        try:
+            fresh = current_contracts(kite)
+        except SystemExit:
+            return
+        old_fut = [t for t, s_ in names.items() if s_ in FUTURES]
+        if set(old_fut) == set(fresh):
+            return
+        for t in old_fut:
+            names.pop(t, None)
+        names.update(fresh)
+        tokens[:] = list(names)
+        try:
+            ticker.unsubscribe(old_fut)
+            ticker.subscribe(list(fresh))
+            ticker.set_mode(ticker.MODE_FULL, list(fresh))
+        except Exception as e:  # noqa: BLE001
+            print(f"could not switch contracts live ({e}); restart the feed")
 
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue(maxsize=5000)
@@ -92,8 +159,8 @@ async def run(args: argparse.Namespace) -> None:
 
     def on_connect(ws, _resp):
         state["connected"] = True
-        ws.subscribe([inst_token])
-        ws.set_mode(ws.MODE_FULL, [inst_token])
+        ws.subscribe(tokens)
+        ws.set_mode(ws.MODE_FULL, tokens)
 
     def on_close(ws, code, reason):
         state["connected"] = False
@@ -121,21 +188,38 @@ async def run(args: argparse.Namespace) -> None:
                 raise SystemExit(f"gateway refused: {reply}")
             print("connected to KT5 gateway")
             last_hb = 0.0
+            last: dict[str, list] = {}  # symbol -> last real tick item
+            last_at: dict[str, float] = {}
             while True:
+                items: list[list] = []
                 try:
                     t = await asyncio.wait_for(queue.get(), timeout=0.5)
-                    seq += 1
-                    item = to_item(seq, t)
-                    if item:
-                        writer.write(frame({"type": "ticks", "q": [item]}))
+                    batch = [t]
+                    while len(batch) < 200 and not queue.empty():
+                        batch.append(queue.get_nowait())
+                    for t in batch:
+                        sym = names.get(t.get("instrument_token"))
+                        seq += 1
+                        item = to_item(seq, t, sym) if sym else None
+                        if item:
+                            items.append(item)
+                            last[sym], last_at[sym] = item, time.monotonic()
                 except asyncio.TimeoutError:
                     pass
                 now = time.monotonic()
+                roll_if_new_day()
                 if now - last_hb >= 1:
+                    # Quiet-but-live shares: re-send the unchanged quote (refresh=1) so they don't go STALE.
+                    for sym, it in last.items():
+                        if 1 <= now - last_at[sym] < 30:
+                            seq += 1
+                            items.append([seq, sym, it[2], it[3], it[4], it[5], it[6], 1])
                     seq += 1
                     writer.write(frame({"type": "hb", "seq": seq, "t": int(time.time() * 1000),
                                         "connected": state["connected"], "tz": 0}))
                     last_hb = now
+                for k in range(0, len(items), 200):
+                    writer.write(frame({"type": "ticks", "q": items[k:k + 200]}))
                 await writer.drain()
         except (ConnectionError, asyncio.IncompleteReadError, OSError) as e:
             print(f"gateway connection lost ({e}); retrying in 3 s")
@@ -150,9 +234,13 @@ def main() -> None:
     p.add_argument("--cafile")
     p.add_argument("--server-name")
     p.add_argument("--source", default="kite-feed-1")
-    p.add_argument("--key", required=True, help="KT5 bridge API key (kt5b_...)")
+    p.add_argument("--key", help="KT5 bridge API key (kt5b_...); optional if saved by 'Kite login.cmd'")
+    args = p.parse_args()
+    args.key = args.key or load_saved().get("KT5_BRIDGE_KEY")
+    if not args.key:
+        raise SystemExit("No KT5 key. Run 'Kite login.cmd' first.")
     try:
-        asyncio.run(run(p.parse_args()))
+        asyncio.run(run(args))
     except KeyboardInterrupt:
         pass
 
