@@ -5,7 +5,6 @@ Revises: 0022
 Create Date: 2026-12-07
 """
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
@@ -17,23 +16,23 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("CREATE SEQUENCE IF NOT EXISTS client_id_seq START 100001")
-    # existing users are numbered by the default, oldest first
-    op.add_column("users", sa.Column("client_id", sa.BigInteger(), nullable=True))
+    op.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS client_id BIGINT")
+    # existing users are numbered from 100001, oldest first
     op.execute("""
-        UPDATE users u SET client_id = n.id FROM (
-            SELECT id, nextval('client_id_seq') AS id FROM (SELECT id FROM users ORDER BY created_at, id) o
-        ) n WHERE u.id = n.id
+        UPDATE users SET client_id = numbered.num
+        FROM (SELECT id AS uid, 100000 + row_number() OVER (ORDER BY created_at, id) AS num FROM users) AS numbered
+        WHERE users.id = numbered.uid AND users.client_id IS NULL
     """)
+    op.execute("SELECT setval('client_id_seq', COALESCE((SELECT max(client_id) FROM users), 100000))")
     op.alter_column("users", "client_id", nullable=False, server_default=sa.text("nextval('client_id_seq')"))
     op.create_unique_constraint("uq_users_client_id", "users", ["client_id"])
-    op.add_column("users", sa.Column("created_by_admin_id", postgresql.UUID(as_uuid=True), nullable=True))
-    op.add_column("users", sa.Column("activation_hash", sa.CHAR(64), nullable=True))
-    op.add_column("users", sa.Column("activation_expires_at", sa.DateTime(timezone=True), nullable=True))
-    op.add_column("users", sa.Column("activated_at", sa.DateTime(timezone=True), nullable=True))
+    op.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by_admin_id UUID")
+    op.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS activation_hash CHAR(64)")
+    op.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS activation_expires_at TIMESTAMPTZ")
+    op.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS activated_at TIMESTAMPTZ")
     op.create_foreign_key("fk_users_created_by_admin", "users", "users", ["created_by_admin_id"], ["id"],
                           ondelete="SET NULL")
-    op.add_column("account_groups", sa.Column("min_close_seconds", sa.Integer(), nullable=False,
-                                              server_default=sa.text("300")))
+    op.execute("ALTER TABLE account_groups ADD COLUMN IF NOT EXISTS min_close_seconds INTEGER NOT NULL DEFAULT 300")
     op.create_check_constraint("ck_account_groups_min_close_seconds", "account_groups",
                                "min_close_seconds BETWEEN 0 AND 86400")
 
