@@ -2,10 +2,11 @@ import { useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { Modal } from "../components/ui";
 import { money, newRequestId, signClass } from "../lib/num";
+import AdminIds from "./AdminIds";
 import { Card, Confirm, ErrorText, FormFields, Table, when, why, useLoad } from "./common";
 import { diff, MONEY_UNKNOWN, outcomeUnknown, toValues, type Field } from "./forms";
 
-interface Row { login: number; email: string; name: string; group: string; currency: string; balance: string; credit: string; status: string; trade_allowed: boolean; margin_call: boolean }
+interface Row { login: number; email: string; name: string; group: string; currency: string; balance: string; credit: string; status: string; trade_allowed: boolean; margin_call: boolean; referred_by: string | null; referred_by_code: string | null }
 interface Detail {
   login: number; currency: string; group: string; leverage: number; max_leverage: number; status: string; trade_allowed: boolean; own_account: boolean;
   commission_per_lot: string | null; group_commission_per_lot: string;
@@ -14,10 +15,10 @@ interface Detail {
   positions: { ticket: number; symbol: string; side: string; volume: string; price_open: string; profit: string | null }[];
   ledger: { entry_id: number; at: string; type: string; ledger: string; amount: string; description: string; reversed: boolean; reversible: boolean }[];
 }
-interface UserRow { id: string; email: string; full_name: string; phone: string | null; email_pending: boolean; role: string; status: string; kyc_status: string; accounts: number }
+interface UserRow { id: string; email: string; full_name: string; phone: string | null; email_pending: boolean; role: string; status: string; kyc_status: string; accounts: number; referral_code: string | null; referred_by_email: string | null; referred_by_name: string | null; referred_by_code: string | null; referred_count: number; client_id: number | null }
 
 export default function Clients({ writer, role }: { writer: boolean; role: string }) {
-  const [view, setView] = useState<"accounts" | "users">("accounts");
+  const [view, setView] = useState<"accounts" | "users" | "ids">("accounts");
   const [q, setQ] = useState("");
   const [login, setLogin] = useState<number | null>(null);
   const [user, setUser] = useState<UserRow | null>(null);
@@ -27,19 +28,22 @@ export default function Clients({ writer, role }: { writer: boolean; role: strin
     <div className="space-y-3">
       <Card title="Clients" actions={
         <span className="flex gap-2">
-          {(["accounts", "users"] as const).map((v) => (
-            <button key={v} className={`btn capitalize ${view === v ? "border-buy" : ""}`} aria-pressed={view === v} onClick={() => setView(v)}>{v}</button>
+          {(["accounts", "users", "ids"] as const).map((v) => (
+            <button key={v} className={`btn ${view === v ? "border-buy" : ""}`} aria-pressed={view === v} onClick={() => setView(v)}>
+              {v === "ids" ? "Admin Created IDs" : v === "accounts" ? "Accounts" : "Users"}
+            </button>
           ))}
-          <input className="field w-56" aria-label="Search" placeholder="Search email, name, account…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="field w-56" aria-label="Search" placeholder="Search email, name, account, referral code…" value={q} onChange={(e) => setQ(e.target.value)} />
         </span>
       }>
         <ErrorText text={accounts.error || users.error} />
-        <div className="max-h-72 overflow-auto">
+        {view === "ids" ? <AdminIds writer={writer} /> : <div className="max-h-72 overflow-auto">
           {view === "accounts" ? (
-            <Table label="Accounts" head={["Account", "Client", "Group", "Balance", "Credit", "Status", ""]} empty={accounts.data?.length === 0}>
+            <Table label="Accounts" head={["Account", "Client", "Referred by", "Group", "Balance", "Credit", "Status", ""]} empty={accounts.data?.length === 0}>
               {accounts.data?.map((a) => (
                 <tr key={a.login} className={a.login === login ? "bg-raised" : "hover:bg-raised/60"}>
-                  <td className="td">{a.login}</td><td className="td">{a.email}</td><td className="td">{a.group}</td>
+                  <td className="td">{a.login}</td><td className="td">{a.email}</td>
+                  <td className="td">{a.referred_by ? `${a.referred_by} (${a.referred_by_code})` : "—"}</td><td className="td">{a.group}</td>
                   <td className="td">{money(a.balance)} {a.currency}</td><td className="td">{money(a.credit)}</td>
                   <td className="td">{a.status}{a.trade_allowed ? "" : " · no trading"}{a.margin_call ? " · MARGIN CALL" : ""}</td>
                   <td className="td"><button className="btn py-0" aria-label={`Open account ${a.login}`} onClick={() => setLogin(a.login)}>Open</button></td>
@@ -47,18 +51,20 @@ export default function Clients({ writer, role }: { writer: boolean; role: strin
               ))}
             </Table>
           ) : (
-            <Table label="Users" head={["Email", "Name", "Mobile", "Role", "Status", "KYC", "Accounts", ""]} empty={users.data?.items.length === 0}>
+            <Table label="Users" head={["Client ID", "Email", "Name", "Mobile", "Referral code", "Referred by", "Referred", "Role", "Status", "KYC", "Accounts", ""]} empty={users.data?.items.length === 0}>
               {users.data?.items.map((u) => (
                 <tr key={u.id} className="hover:bg-raised/60">
-                  <td className="td">{u.email}{u.email_pending && <span className="text-warn"> · email not confirmed</span>}</td><td className="td">{u.full_name}</td>
-                  <td className="td">{u.phone ?? "—"}</td><td className="td">{u.role}</td><td className="td">{u.status}</td>
+                  <td className="td font-mono">{u.client_id ?? "—"}</td><td className="td">{u.email}{u.email_pending && <span className="text-warn"> · email not confirmed</span>}</td><td className="td">{u.full_name}</td>
+                  <td className="td">{u.phone ?? "—"}</td><td className="td font-mono">{u.referral_code ?? "—"}</td>
+                  <td className="td">{u.referred_by_email ? `${u.referred_by_name} · ${u.referred_by_email} (${u.referred_by_code})` : "—"}</td>
+                  <td className="td">{u.referred_count}</td><td className="td">{u.role}</td><td className="td">{u.status}</td>
                   <td className="td">{u.kyc_status}</td><td className="td">{u.accounts}</td>
                   <td className="td"><button className="btn py-0" disabled={!writer} aria-label={`Edit user ${u.email}`} onClick={() => setUser(u)}>Edit</button></td>
                 </tr>
               ))}
             </Table>
           )}
-        </div>
+        </div>}
       </Card>
       {view === "accounts" && login !== null && <Account key={login} login={login} writer={writer} onChanged={accounts.reload} />}
       {user && <UserEditor user={user} role={role} onClose={() => setUser(null)} onSaved={users.reload} />}

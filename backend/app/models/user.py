@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 import uuid
 from datetime import datetime
 
@@ -9,6 +10,12 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, enum_col
 from app.models.enums import KycStatus, UserRole, UserStatus
+
+_CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I, easy to read out
+
+
+def new_referral_code() -> str:
+    return "".join(secrets.choice(_CODE_LETTERS) for _ in range(8))
 
 
 class User(TimestampMixin, Base):
@@ -38,6 +45,20 @@ class User(TimestampMixin, Base):
     # waiting for the emailed code (services/verification.py): such a user cannot sign in yet
     email_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # this user's own referral code, and who referred them (set once, when they register)
+    referral_code: Mapped[str] = mapped_column(String(16), nullable=False, unique=True, default=new_referral_code)
+    referred_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True)
+
+    # the client's own number, used to sign in as an alternative to the email
+    client_id: Mapped[int] = mapped_column(BigInteger, nullable=False, unique=True,
+                                           server_default=text("nextval('client_id_seq')"))
+    # IDs created in the back office: who made it, and the one-time code that lets the client set a password
+    created_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    activation_hash: Mapped[str | None] = mapped_column(CHAR(64))
+    activation_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     accounts: Mapped[list[TradingAccount]] = relationship(back_populates="user")  # noqa: F821
 

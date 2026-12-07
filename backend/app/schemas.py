@@ -43,6 +43,8 @@ class RegisterIn(_In):
     country: str | None = Country
     # a mobile number with its country code, kept without spaces or punctuation
     phone: str = Field(max_length=24)
+    # optional: the referral code of the person who invited this user
+    referral_code: str | None = Field(default=None, max_length=16, pattern=r"^[A-Za-z0-9]{4,16}$")
 
     @field_validator("phone")
     @classmethod
@@ -65,7 +67,8 @@ class ResendCodeIn(_In):
 
 
 class LoginIn(_In):
-    email: EmailStr
+    # an email address, or the client ID (digits)
+    email: str = Field(min_length=3, max_length=320, pattern=r"^([0-9]{4,12}|[^@\s]+@[^@\s]+)$")
     password: str = Field(min_length=1, max_length=PASSWORD_MAX)
     code: str | None = Field(default=None, max_length=32)  # second step, when it is switched on
 
@@ -119,6 +122,8 @@ class UserOut(BaseModel):
     last_login_at: datetime | None
     mfa_enabled: bool = False
     email_pending: bool = False
+    referral_code: str | None = None
+    client_id: int | None = None
 
 
 class RegisterOut(UserOut):
@@ -284,6 +289,51 @@ class DealOut(BaseModel):
 # ------------------------------------------------------------------ admin
 class AdminUserOut(UserOut):
     accounts: int = 0
+    referred_by_email: str | None = None
+    referred_by_name: str | None = None
+    referred_by_code: str | None = None
+    referred_count: int = 0
+
+
+class ActivateIn(_In):
+    client_id: int = Field(ge=1, le=999_999_999_999)
+    code: str = Field(min_length=6, max_length=16, pattern=r"^[A-Za-z0-9]+$")
+    password: str = Password
+
+
+class CreateClientIdIn(_In):
+    full_name: str = Field(min_length=1, max_length=200)
+    phone: str | None = Phone
+    email: EmailStr | None = None
+
+
+class ClientIdOut(BaseModel):
+    user_id: uuid.UUID
+    client_id: int
+    full_name: str
+    phone: str | None
+    email: str | None  # none when the admin gave no address
+    created_at: datetime
+    created_by: str | None
+    activated_at: datetime | None
+    waiting: bool  # not activated yet
+    code_expired: bool = False
+    accounts: int = 0
+
+
+class ClientIdCreated(ClientIdOut):
+    activation_code: str  # shown once; only its hash is kept
+
+
+class ReferralItem(BaseModel):
+    name: str
+    joined_at: datetime
+
+
+class MyReferrals(BaseModel):
+    code: str
+    count: int
+    items: list[ReferralItem]
 
 
 class AdminUserDetail(UserOut):

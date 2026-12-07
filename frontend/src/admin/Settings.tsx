@@ -24,6 +24,7 @@ const GROUP_FIELDS: Field[] = [
   int("default_leverage", "Default leverage"), int("max_leverage", "Max leverage"), dec("margin_call_level", "Margin call level (%)"),
   dec("stop_out_level", "Stop-out level (%)"), dec("commission_per_lot", "Commission per lot (when a trade opens)"),
   bool("negative_balance_protection", "Negative balance protection"), bool("forfeit_credit_on_stop_out", "Forfeit credit when protection applies"),
+  int("min_close_seconds", "Client can close a trade after (seconds; 300 = 5 minutes, 0 = no wait)"),
 ];
 const OVERRIDE_FIELDS: Field[] = [
   bool("enabled", "Symbol enabled"), { key: "spread_markup_points", label: "Spread markup (points)", type: "int", nullable: true },
@@ -270,7 +271,7 @@ export function Groups({ writer }: { writer: boolean }) {
             <button className="btn" disabled={!writer} aria-label={`Edit group ${g.name}`} onClick={() => setEdit(g)}>Edit conditions</button>
           </span>
         }>
-          <p className="p-1 text-muted">Leverage 1:{g.default_leverage} (max 1:{g.max_leverage}) · margin call {g.margin_call_level}% · stop-out {g.stop_out_level}% · commission {g.commission_per_lot}</p>
+          <p className="p-1 text-muted">Leverage 1:{g.default_leverage} (max 1:{g.max_leverage}) · margin call {g.margin_call_level}% · stop-out {g.stop_out_level}% · commission {g.commission_per_lot} · trades can be closed after {Math.round(g.min_close_seconds / 60 * 10) / 10} min</p>
           {g.overrides.length > 0 && (
             <Table label={`${g.name} overrides`} head={["Symbol", "Enabled", "Markup", "Commission", "Swap L / S"]}>
               {g.overrides.map((o: Row) => (

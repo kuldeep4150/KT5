@@ -67,6 +67,7 @@ class GroupPatch(_In):
     commission_per_lot: Decimal | None = Field(default=None, ge=0, le=10_000, max_digits=9, decimal_places=2)
     negative_balance_protection: bool | None = None
     forfeit_credit_on_stop_out: bool | None = None
+    min_close_seconds: int | None = Field(default=None, ge=0, le=86_400)
 
 
 class OverrideIn(_In):

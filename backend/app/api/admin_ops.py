@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.api.deps import STAFF_READ, STAFF_WRITE, client_ip, require_roles, sessionmaker_of, transaction
 from app.core.errors import ApiError
@@ -114,9 +115,12 @@ async def search_accounts(request: Request, q: str = Query(default="", max_lengt
                           limit: int = Query(default=50, ge=1, le=200),
                           _: User = Depends(require_roles(*STAFF_READ))) -> list[dict]:
     """By account number, email or name (matched literally)."""
-    stmt = (select(TradingAccount, User.email, User.full_name, AccountGroup.name)
+    referrer = aliased(User)
+    stmt = (select(TradingAccount, User.email, User.full_name, AccountGroup.name,
+                   referrer.full_name, referrer.referral_code)
             .join(User, User.id == TradingAccount.user_id)
-            .join(AccountGroup, AccountGroup.id == TradingAccount.group_id))
+            .join(AccountGroup, AccountGroup.id == TradingAccount.group_id)
+            .outerjoin(referrer, referrer.id == User.referred_by_id))
     if q.strip():
         escaped = q.strip().replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
         like = f"%{escaped}%"
@@ -126,8 +130,9 @@ async def search_accounts(request: Request, q: str = Query(default="", max_lengt
         rows = (await s.execute(stmt.order_by(TradingAccount.login.desc()).limit(limit))).all()
     return [{"login": a.login, "email": email, "name": name, "group": group, "currency": a.currency.value,
              "balance": str(a.balance), "credit": str(a.credit), "status": a.status.value,
-             "trade_allowed": a.trade_allowed, "margin_call": a.margin_call_active}
-            for a, email, name, group in rows]
+             "trade_allowed": a.trade_allowed, "margin_call": a.margin_call_active,
+             "referred_by": ref_name, "referred_by_code": ref_code}
+            for a, email, name, group, ref_name, ref_code in rows]
 
 
 @router.get("/accounts/{login}")

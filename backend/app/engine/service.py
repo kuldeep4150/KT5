@@ -573,6 +573,20 @@ class TradingEngine:
         await s.flush()
         if reason not in SYSTEM_REASONS and (denied := self._client_may_trade(ctx)) is not None:
             raise self._fail(order, *denied, status=403)
+        hold = ctx.group.min_close_seconds or 0
+        if reason not in SYSTEM_REASONS and hold > 0:
+            ready = pos.opened_at + timedelta(seconds=hold)
+            wait = int((ready - self.clock()).total_seconds()) + 1
+            if wait > 0:
+                if hold % 60 == 0:
+                    span = f"{hold // 60} min"
+                elif hold < 60:
+                    span = f"{hold} s"
+                else:
+                    span = f"{hold // 60} min {hold % 60} s"
+                raise self._fail(order, "TOO_SOON",
+                                 f"A trade can be closed {span} after it opens. "
+                                 f"Try again in {wait // 60}:{wait % 60:02d}.", status=403)
         remaining = pos.volume - vol
         if vol > pos.volume or (remaining > 0 and (validate_volume(vol, ctx.spec) is not None
                                                    or remaining < ctx.spec.volume_min)):

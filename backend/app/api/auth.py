@@ -5,18 +5,22 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, Request, status
+from sqlalchemy import select
 
 from app.api.deps import client_ip, current_user, limiter_of, sessionmaker_of, transaction
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.models import User
 from app.schemas import (
+    ActivateIn,
     LoginIn,
     MfaDisableIn,
     MfaEnableIn,
     MfaEnableOut,
     MfaSetupIn,
     MfaSetupOut,
+    MyReferrals,
+    ReferralItem,
     RefreshIn,
     RegisterIn,
     RegisterOut,
@@ -26,7 +30,7 @@ from app.schemas import (
     VerifyEmailIn,
 )
 from app.services import auth as svc
-from app.services import mailer, mfa, verification
+from app.services import client_ids, mailer, mfa, verification
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -75,7 +79,8 @@ async def register(body: RegisterIn, request: Request) -> RegisterOut:
         await _limit_codes(request, svc.normalize_email(body.email))
     async with transaction(request) as s:
         user = await svc.register(s, email=body.email, password=body.password, full_name=body.full_name,
-                                  country=body.country, phone=body.phone, ip=ip, confirm_email=confirm)
+                                  country=body.country, phone=body.phone, ip=ip, confirm_email=confirm,
+                                  referral_code=body.referral_code)
         code = await verification.issue(s, user.id) if confirm else None
         out = RegisterOut(**UserOut.model_validate(user).model_dump(), verification_required=confirm)
     if code is not None:
@@ -132,6 +137,19 @@ async def login(body: LoginIn, request: Request) -> TokenOut:
                                    user_agent=request.headers.get("user-agent"), ip=client_ip(request),
                                    code=body.code)
     return _tokens(pair)
+
+
+@router.post("/activate", status_code=status.HTTP_204_NO_CONTENT)
+async def activate_id(body: ActivateIn, request: Request) -> None:
+    """A client with an ID made in the back office sets the first password, using the one-time code."""
+    st = get_settings()
+    ip, lim = client_ip(request), limiter_of(request)
+    if lim is not None:
+        for name, key, limit in (("activate-id", str(body.client_id), 10), ("activate-ip", ip, 40)):
+            if key is not None and (retry := await lim.consume(name, key, limit, st.login_window_s)) is not None:
+                raise _too_many(retry)
+    async with transaction(request) as s:
+        await client_ids.activate(s, client_id=body.client_id, code=body.code, password=body.password, ip=ip)
 
 
 @router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
@@ -206,6 +224,15 @@ async def mfa_disable(body: MfaDisableIn, request: Request, user: User = Depends
     await _limit_password_checks(request, user)
     async with transaction(request) as s:
         await mfa.disable(s, user_id=user.id, password=body.password, code=body.code, ip=client_ip(request))
+
+
+@router.get("/me/referrals", response_model=MyReferrals)
+async def my_referrals(request: Request, user: User = Depends(current_user)) -> MyReferrals:
+    async with sessionmaker_of(request)() as s:
+        rows = (await s.execute(select(User.full_name, User.created_at).where(User.referred_by_id == user.id)
+                                .order_by(User.created_at.desc()).limit(200))).all()
+    return MyReferrals(code=user.referral_code, count=len(rows),
+                       items=[ReferralItem(name=n, joined_at=t) for n, t in rows])
 
 
 @router.get("/me", response_model=UserOut)

@@ -15,13 +15,25 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.api.accounts import account_out
 from app.api.deps import STAFF_READ, STAFF_WRITE, client_ip, require_roles, sessionmaker_of, transaction
 from app.core.errors import ApiError
 from app.models import AccountGroup, Order, Position, TradingAccount, User
 from app.models.enums import AccountStatus, ActorType, OrderState, PositionStatus, UserRole, UserStatus
-from app.schemas import AdminAccountPatch, AdminUserDetail, AdminUserOut, AdminUserPatch, Page, UserOut
+from app.schemas import (
+    AdminAccountPatch,
+    AdminUserDetail,
+    AdminUserOut,
+    AdminUserPatch,
+    ClientIdCreated,
+    ClientIdOut,
+    CreateClientIdIn,
+    Page,
+    UserOut,
+)
+from app.services import client_ids
 from app.services.accounts import accounts_for_user
 from app.services.audit import audit
 from app.services.auth import revoke_all_for_user
@@ -44,21 +56,51 @@ async def list_users(request: Request, q: str | None = Query(default=None, max_l
                      _: User = Depends(require_roles(*STAFF_READ))) -> Page[AdminUserOut]:
     n_accounts = (select(func.count()).select_from(TradingAccount)
                   .where(TradingAccount.user_id == User.id).scalar_subquery())
-    stmt = select(User, n_accounts)
+    referrer = aliased(User)
+    child = aliased(User)
+    n_referred = (select(func.count()).select_from(child)
+                  .where(child.referred_by_id == User.id).scalar_subquery())
+    stmt = (select(User, n_accounts, referrer.email, referrer.full_name, referrer.referral_code, n_referred)
+            .outerjoin(referrer, referrer.id == User.referred_by_id))
     count = select(func.count()).select_from(User)
     if q:
         # treat the search text literally: escape LIKE wildcards
         escaped = q.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
         like = f"%{escaped}%"
-        cond = or_(User.email.ilike(like, escape="\\"), User.full_name.ilike(like, escape="\\"))
+        cond = or_(User.email.ilike(like, escape="\\"), User.full_name.ilike(like, escape="\\"),
+                   User.referral_code.ilike(like, escape="\\"))
         stmt, count = stmt.where(cond), count.where(cond)
     if status is not None:
         stmt, count = stmt.where(User.status == status), count.where(User.status == status)
     async with sessionmaker_of(request)() as s:
         total = await s.scalar(count) or 0
         rows = (await s.execute(stmt.order_by(User.created_at.desc()).limit(limit).offset(offset))).all()
-    items = [AdminUserOut(**_user_fields(u), accounts=n) for u, n in rows]
+    items = [AdminUserOut(**_user_fields(u), accounts=n, referred_by_email=re_, referred_by_name=rn,
+                          referred_by_code=rc, referred_count=nr)
+             for u, n, re_, rn, rc, nr in rows]
     return Page[AdminUserOut](items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/client-ids", response_model=list[ClientIdOut])
+async def list_client_ids(request: Request,
+                          _: User = Depends(require_roles(*STAFF_READ))) -> list[ClientIdOut]:
+    async with sessionmaker_of(request)() as s:
+        return await client_ids.listing(s)
+
+
+@router.post("/client-ids", response_model=ClientIdCreated, status_code=201)
+async def create_client_id(body: CreateClientIdIn, request: Request,
+                           actor: User = Depends(require_roles(*STAFF_WRITE))) -> ClientIdCreated:
+    async with transaction(request) as s:
+        return await client_ids.create(s, admin=actor, full_name=body.full_name, phone=body.phone,
+                                       email=body.email, ip=client_ip(request))
+
+
+@router.post("/client-ids/{user_id}/new-code", response_model=ClientIdCreated)
+async def new_activation_code(user_id: uuid.UUID, request: Request,
+                              actor: User = Depends(require_roles(*STAFF_WRITE))) -> ClientIdCreated:
+    async with transaction(request) as s:
+        return await client_ids.new_code_for(s, admin=actor, user_id=user_id, ip=client_ip(request))
 
 
 @router.get("/users/{user_id}", response_model=AdminUserDetail)

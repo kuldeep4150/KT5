@@ -52,9 +52,13 @@ class AccountGroup(TimestampMixin, Base):
     forfeit_credit_on_stop_out: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
+    # a client may close (or part-close) a trade only this many seconds after it was opened;
+    # stop-loss, take-profit, stop-out and back-office closes are never held back
+    min_close_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300, server_default=text("300"))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     __table_args__ = (
+        CheckConstraint("min_close_seconds BETWEEN 0 AND 86400", name="min_close_seconds"),
         CheckConstraint(_TYPE_CURRENCY_CHECK, name="type_currency"),
         CheckConstraint("default_leverage BETWEEN 1 AND max_leverage", name="default_leverage"),
         CheckConstraint("max_leverage BETWEEN 1 AND 3000", name="max_leverage"),

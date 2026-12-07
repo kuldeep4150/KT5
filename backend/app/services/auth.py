@@ -47,12 +47,22 @@ def normalize_email(email: str) -> str:
 
 
 async def get_user_by_email(s: AsyncSession, email: str) -> User | None:
-    return await s.scalar(select(User).where(func.lower(User.email) == normalize_email(email)))
+    """By email address, or by client ID when only digits are given (so both work to sign in)."""
+    ident = normalize_email(email)
+    if ident.isdigit():
+        return await s.scalar(select(User).where(User.client_id == int(ident)))
+    return await s.scalar(select(User).where(func.lower(User.email) == ident))
 
 
 async def register(s: AsyncSession, *, email: str, password: str, full_name: str,
-                   country: str | None, phone: str | None, ip: str | None, confirm_email: bool = False) -> User:
+                   country: str | None, phone: str | None, ip: str | None, confirm_email: bool = False,
+                   referral_code: str | None = None) -> User:
     email = normalize_email(email)
+    referrer = None
+    if referral_code:
+        referrer = await s.scalar(select(User).where(User.referral_code == referral_code.strip().upper()))
+        if referrer is None:
+            raise ApiError(400, "REFERRAL_INVALID", "this referral code does not exist: check it or leave it empty")
     existing = await get_user_by_email(s, email)
     if existing is not None:
         # never confirmed, so nobody has used it: the newest details win (and need the newest code)
@@ -62,6 +72,8 @@ async def register(s: AsyncSession, *, email: str, password: str, full_name: str
         existing.password_hash = await hash_password_async(password)
         existing.full_name, existing.phone = full_name.strip(), phone
         existing.country = country.upper() if country else None
+        if referrer is not None and existing.referred_by_id is None and referrer.id != existing.id:
+            existing.referred_by_id = referrer.id
         audit(s, actor_type=ActorType.USER, actor_user_id=existing.id, action="user.register_again",
               entity_type="user", entity_id=str(existing.id), after={"email": email}, ip=ip)
         await s.flush()
@@ -69,7 +81,8 @@ async def register(s: AsyncSession, *, email: str, password: str, full_name: str
         return existing
     user = User(email=email, password_hash=await hash_password_async(password), full_name=full_name.strip(),
                 country=country.upper() if country else None, phone=phone, role=UserRole.CLIENT,
-                status=UserStatus.ACTIVE, kyc_status=KycStatus.NONE, email_pending=confirm_email)
+                status=UserStatus.ACTIVE, kyc_status=KycStatus.NONE, email_pending=confirm_email,
+                referred_by_id=referrer.id if referrer else None)
     s.add(user)
     try:
         await s.flush()
@@ -78,7 +91,8 @@ async def register(s: AsyncSession, *, email: str, password: str, full_name: str
     await s.refresh(user)  # load server defaults (created_at) before the session closes
     await ensure_wallet(s, user.id)  # every user has a main wallet from the start
     audit(s, actor_type=ActorType.USER, actor_user_id=user.id, action="user.register",
-          entity_type="user", entity_id=str(user.id), after={"email": email}, ip=ip)
+          entity_type="user", entity_id=str(user.id),
+          after={"email": email, "referred_by": str(referrer.id) if referrer else None}, ip=ip)
     return user
 
 

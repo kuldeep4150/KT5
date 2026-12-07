@@ -1,6 +1,6 @@
-/* The Referral and Support screens of the profile menu. Pred X does not track referrals or pay
- * rewards, and has no ticket system, so both say exactly what they do. */
-import { useState } from "react";
+/* The Referral and Support screens of the profile menu. The Referral screen shows the client's own code and the people who registered with it; no reward is paid. */
+import { useEffect, useState } from "react";
+import { api } from "../api/client";
 import { useSession } from "../store/me";
 import { useTrading } from "../store/trading";
 import { useSupport } from "../store/support";
@@ -28,21 +28,39 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
+interface MyReferrals { code: string; count: number; items: { name: string; joined_at: string }[] }
+
 export function ReferralPage() {
-  const address = window.location.origin;
-  const message = `Join me on Pred X: ${address} — press "No account? Register" to sign up.`;
+  const [data, setData] = useState<MyReferrals | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { api.get<MyReferrals>("/api/v1/auth/me/referrals").then(setData).catch(() => setFailed(true)); }, []);
+  const code = data?.code ?? "";
+  const link = `${window.location.origin}/?ref=${code}`;
+  const message = `Join me on Pred X: ${link} — or press "No account? Register" and enter my referral code ${code}.`;
   return (
     <Screen title="Referral">
       <Card>
-        <p className="mb-2 font-semibold">Invite someone to Pred X</p>
-        <p className="mb-2 text-muted">Copy this message and send it to the person you want to invite.</p>
-        <p className="mb-3 select-all break-words rounded border border-line bg-bg p-2">{message}</p>
-        <div className="flex gap-2">
-          <CopyButton text={message} label="Copy message" />
-          <CopyButton text={address} label="Copy website address" />
-        </div>
+        <p className="mb-2 font-semibold">Your referral code</p>
+        {failed ? <p className="text-down">The code could not be loaded. Try again in a moment.</p> : (
+          <>
+            <p className="mb-3 select-all font-mono text-2xl font-bold tracking-widest">{code || "…"}</p>
+            <p className="mb-2 text-muted">Share this code or your link. Anyone who registers with it is recorded under your name.</p>
+            <p className="mb-3 select-all break-words rounded border border-line bg-bg p-2">{message}</p>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton text={code} label="Copy my code" />
+              <CopyButton text={link} label="Copy my link" />
+              <CopyButton text={message} label="Copy message" />
+            </div>
+          </>
+        )}
       </Card>
-      <Card><p className="text-muted">Referrals are not tracked and no referral reward is paid at present.</p></Card>
+      <Card>
+        <p className="mb-2 font-semibold">People you referred{data ? `: ${data.count}` : ""}</p>
+        {data && data.items.length === 0 && <p className="text-muted">Nobody has registered with your code yet.</p>}
+        {data?.items.map((i, k) => (
+          <div key={k} className="flex justify-between border-t border-line py-1.5"><span>{i.name}</span><span className="text-muted">{new Date(i.joined_at).toLocaleDateString()}</span></div>
+        ))}
+      </Card>
     </Screen>
   );
 }
@@ -58,7 +76,7 @@ const QUESTIONS: [string, string][] = [
 export function SupportPage() {
   const me = useSession((s) => s.me);
   const login = useTrading((s) => s.login);
-  const details = `Name: ${me?.full_name ?? ""}\nEmail: ${me?.email ?? ""}\nAccount: ${login ?? "none"}\nQuestion: `;
+  const details = `Name: ${me?.full_name ?? ""}\nClient ID: ${me?.client_id ?? ""}\nEmail: ${me?.email ?? ""}\nAccount: ${login ?? "none"}\nQuestion: `;
   return (
     <Screen title="Support">
       <Card>

@@ -6,14 +6,18 @@ import { Icon, type IconName } from "./Icon";
 import Logo from "./Logo";
 
 const why = (e: unknown) => (e instanceof ApiError ? e.message.replace(/^Value error, /, "") : String(e));
-const TITLES = { login: "Welcome back", register: "Open your account", verify: "Check your email" };
-const LINES = { login: "Sign in to your account", register: "Create a client account", verify: "Enter the code we emailed to you" };
-const ACTIONS = { login: "Sign in", register: "Register", verify: "Confirm email" };
+const TITLES = { login: "Welcome back", register: "Open your account", verify: "Check your email", activate: "Activate your ID" };
+const LINES = { login: "Sign in to your account", register: "Create a client account", verify: "Enter the code we emailed to you", activate: "Use the ID and code we gave you, then choose a password" };
+const ACTIONS = { login: "Sign in", register: "Register", verify: "Confirm email", activate: "Set password" };
 
 export default function Login({ onDone }: { onDone(): void }) {
-  const [mode, setMode] = useState<"login" | "register" | "verify">("login");
+  const [mode, setMode] = useState<"login" | "register" | "verify" | "activate">(() => (new URLSearchParams(window.location.search).get("ref") ? "register" : "login"));
   const [phone, setPhone] = useState("");
+  // a link such as https://site/?ref=ABCD2345 fills in the referral code and opens the sign-up form
+  const [refCode, setRefCode] = useState(() => (new URLSearchParams(window.location.search).get("ref") ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 16).toUpperCase());
   const [mailCode, setMailCode] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [activation, setActivation] = useState("");
   const [notice, setNotice] = useState("");
   const [wait, setWait] = useState(0); // seconds until another code may be asked for
   const [email, setEmail] = useState("");
@@ -32,7 +36,7 @@ export default function Login({ onDone }: { onDone(): void }) {
     return () => clearTimeout(timer);
   }, [wait]);
 
-  const go = (next: "login" | "register" | "verify") => {
+  const go = (next: "login" | "register" | "verify" | "activate") => {
     setMode(next);
     setError("");
     setNotice("");
@@ -62,7 +66,7 @@ export default function Login({ onDone }: { onDone(): void }) {
     try {
       if (mode === "register") {
         const made = await api.post<{ verification_required: boolean; email_sent: boolean }>(
-          "/api/v1/auth/register", { email, password, full_name: name, phone });
+          "/api/v1/auth/register", { email, password, full_name: name, phone, ...(refCode ? { referral_code: refCode } : {}) });
         if (made.verification_required) {
           go("verify");
           if (made.email_sent) {
@@ -73,6 +77,12 @@ export default function Login({ onDone }: { onDone(): void }) {
         }
       }
       if (mode === "verify") await api.post("/api/v1/auth/verify-email", { email, password, code: mailCode });
+      if (mode === "activate") {
+        await api.post("/api/v1/auth/activate", { client_id: Number(clientId), code: activation, password });
+        await api.login(clientId, password);
+        onDone();
+        return;
+      }
       await api.login(email, password, needCode ? code : undefined);
       onDone();
     } catch (err) {
@@ -139,14 +149,30 @@ export default function Login({ onDone }: { onDone(): void }) {
                 autoComplete="tel" inputMode="tel" maxLength={24} placeholder="+91 98765 43210" />
             </Field>
           )}
-          <Field label="Email" icon="mail">
-            <input className="auth-field" type="email" value={email} required autoComplete="username"
+          {mode === "register" && (
+            <Field label="Referral code (optional)" icon="user">
+              <input className="auth-field uppercase" value={refCode} maxLength={16} autoCapitalize="characters"
+                onChange={(e) => { setRefCode(e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase()); setError(""); }} />
+            </Field>
+          )}
+          {mode === "activate" ? (<>
+            <Field label="Client ID" icon="user">
+              <input className="auth-field" value={clientId} required inputMode="numeric" pattern="[0-9]{4,12}" maxLength={12}
+                onChange={(e) => { setClientId(e.target.value.replace(/\D/g, "")); setError(""); }} />
+            </Field>
+            <Field label="Activation code" icon="lock">
+              <input className="auth-field uppercase tracking-widest" value={activation} required maxLength={16} autoCapitalize="characters"
+                onChange={(e) => { setActivation(e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase()); setError(""); }} />
+            </Field>
+          </>) : (
+          <Field label={mode === "login" ? "Email or Client ID" : "Email"} icon="mail">
+            <input className="auth-field" type={mode === "login" ? "text" : "email"} value={email} required autoComplete="username"
               onChange={(e) => { setEmail(e.target.value); setNeedCode(false); setCode(""); }} />
-          </Field>
+          </Field>)}
           <div className="relative">
             <Field label="Password" icon="lock">
               <input className="auth-field pr-11" type={visible ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required
-                minLength={mode === "register" ? 10 : 1} autoComplete={mode === "login" ? "current-password" : "new-password"} />
+                minLength={mode === "register" || mode === "activate" ? 10 : 1} autoComplete={mode === "login" ? "current-password" : "new-password"} />
             </Field>
             {/* outside the label, so pressing it never counts as a click on the box */}
             <button type="button" aria-pressed={visible} aria-label="Show password" title={visible ? "Hide password" : "Show password"}
@@ -154,7 +180,7 @@ export default function Login({ onDone }: { onDone(): void }) {
               <Icon name="eye" size={18} />
             </button>
           </div>
-          {mode === "register" && <p className="text-[12px] text-muted">Use at least 10 characters.</p>}
+          {(mode === "register" || mode === "activate") && <p className="text-[12px] text-muted">Use at least 10 characters.</p>}
           {needCode && (
             <Field label="Code from your authenticator app (or a recovery code)" icon="lock">
               <input className="auth-field" value={code} onChange={(e) => setCode(e.target.value)} required autoFocus maxLength={32}
@@ -170,6 +196,11 @@ export default function Login({ onDone }: { onDone(): void }) {
             <button type="button" className="w-full text-[13px] font-semibold text-accent disabled:text-muted" disabled={wait > 0 || busy}
               onClick={() => void resend()}>
               {wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}
+            </button>
+          )}
+          {mode === "login" && (
+            <button type="button" className="w-full text-[13px] text-muted hover:text-ink" onClick={() => go("activate")}>
+              Got an ID from us? <b className="text-accent">Activate ID</b>
             </button>
           )}
           <button type="button" className="w-full text-[13px] text-muted hover:text-ink"
