@@ -86,7 +86,7 @@ function CreateModal({ boss, onClose, onCreated }: { boss: boolean; onClose(): v
 }
 
 function CodeModal({ c, onClose }: { c: Created; onClose(): void }) {
-  const text = `Your Pred X ID: ${c.client_id}\nActivation code: ${c.activation_code}\nOpen ${window.location.origin}, press "Activate ID", enter these and choose your password. The code works for 14 days.`;
+  const text = `Your KT5 ID: ${c.client_id}\nActivation code: ${c.activation_code}\nOpen ${window.location.origin}, press "Activate ID", enter these and choose your password. The code works for 14 days.`;
   const [done, setDone] = useState(false);
   return (
     <Modal title={`ID ${c.client_id} for ${c.full_name}`} onClose={onClose}>

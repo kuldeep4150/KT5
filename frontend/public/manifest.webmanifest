@@ -1,7 +1,7 @@
 {
-  "name": "Pred X",
-  "short_name": "Pred X",
-  "description": "Pred X trading platform: live prices, charts and trading.",
+  "name": "KT5",
+  "short_name": "KT5",
+  "description": "KT5 trading platform: live prices, charts and trading.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

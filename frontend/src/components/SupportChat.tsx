@@ -4,7 +4,7 @@ import { useSupport } from "../store/support";
 import { Icon } from "./Icon";
 import Logo from "./Logo";
 
-const WHO = { CLIENT: "You", BOT: "Pred X Assistant", STAFF: "Support team" };
+const WHO = { CLIENT: "You", BOT: "KT5 Assistant", STAFF: "Support team" };
 const time = (iso: string) => new Date(iso).toISOString().slice(5, 16).replace("T", " ");
 
 export function ChatButton() {
@@ -66,7 +66,7 @@ export function SupportChat() {
       )}
 
       <div className="min-h-0 flex-1 space-y-3 overflow-auto bg-bg p-3 text-[13px]" role="log" aria-live="polite">
-        <Bubble who="Pred X Assistant" mine={false}>Hello! Ask me about deposits, your wallet, withdrawals, accounts or trading. Never share your password or codes.</Bubble>
+        <Bubble who="KT5 Assistant" mine={false}>Hello! Ask me about deposits, your wallet, withdrawals, accounts or trading. Never share your password or codes.</Bubble>
         {chat?.messages.map((m) => (
           <Bubble key={m.id} who={`${WHO[m.sender]} · ${time(m.at)}`} mine={m.sender === "CLIENT"}>{m.body}</Bubble>
         ))}

@@ -9,7 +9,7 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>,
 );
 
-// lets Android and iPhone install Pred X to the home screen (only over https)
+// lets Android and iPhone install KT5 to the home screen (only over https)
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => undefined));
 }

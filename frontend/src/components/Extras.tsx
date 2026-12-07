@@ -36,7 +36,7 @@ export function ReferralPage() {
   useEffect(() => { api.get<MyReferrals>("/api/v1/auth/me/referrals").then(setData).catch(() => setFailed(true)); }, []);
   const code = data?.code ?? "";
   const link = `${window.location.origin}/?ref=${code}`;
-  const message = `Join me on Pred X: ${link} — or press "No account? Register" and enter my referral code ${code}.`;
+  const message = `Join me on KT5: ${link} — or press "No account? Register" and enter my referral code ${code}.`;
   return (
     <Screen title="Referral">
       <Card>
