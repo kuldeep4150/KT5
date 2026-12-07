@@ -11,6 +11,7 @@ Rules:
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, or_, select
@@ -20,10 +21,12 @@ from sqlalchemy.orm import aliased
 from app.api.accounts import account_out
 from app.api.deps import STAFF_READ, STAFF_WRITE, client_ip, require_roles, sessionmaker_of, transaction
 from app.core.errors import ApiError
+from app.core.security import hash_password_async
 from app.models import AccountGroup, Order, Position, TradingAccount, User
 from app.models.enums import AccountStatus, ActorType, OrderState, PositionStatus, UserRole, UserStatus
 from app.schemas import (
     AdminAccountPatch,
+    AdminSetPasswordIn,
     AdminUserDetail,
     AdminUserOut,
     AdminUserPatch,
@@ -79,6 +82,27 @@ async def list_users(request: Request, q: str | None = Query(default=None, max_l
                           referred_by_code=rc, referred_count=nr)
              for u, n, re_, rn, rc, nr in rows]
     return Page[AdminUserOut](items=items, total=total, limit=limit, offset=offset)
+
+
+@router.post("/users/{user_id}/set-password", status_code=204)
+async def set_user_password(user_id: uuid.UUID, body: AdminSetPasswordIn, request: Request,
+                            actor: User = Depends(require_roles(*STAFF_WRITE))) -> None:
+    """Staff choose a new password for a client, who is then signed out everywhere."""
+    async with transaction(request) as s:
+        user = await s.scalar(select(User).where(User.id == user_id).with_for_update())
+        if user is None:
+            raise ApiError(404, "USER_NOT_FOUND", "no such user")
+        if user.id == actor.id:
+            raise ApiError(403, "FORBIDDEN", "change your own password in your profile")
+        if user.role in _PRIVILEGED and actor.role != UserRole.SUPERADMIN:
+            raise ApiError(403, "FORBIDDEN", "only a SUPERADMIN can manage administrators")
+        user.password_hash = await hash_password_async(body.password)
+        if user.created_by_admin_id is not None and user.activated_at is None:
+            user.activated_at, user.activation_hash, user.activation_expires_at = datetime.now(UTC), None, None
+        user.mfa_failures, user.mfa_locked_until = 0, None
+        await revoke_all_for_user(s, user.id)
+        audit(s, actor_type=ActorType.ADMIN, actor_user_id=actor.id, action="user.set_password",
+              entity_type="user", entity_id=str(user.id), ip=client_ip(request))
 
 
 @router.get("/client-ids", response_model=list[ClientIdOut])

@@ -82,7 +82,17 @@ function UserEditor({ user, role, onClose, onSaved }: { user: UserRow; role: str
   ];
   const [values, setValues] = useState(() => toValues(fields, user as unknown as Record<string, unknown>));
   const [error, setError] = useState("");
+  const [pw, setPw] = useState("");
+  const [pwNote, setPwNote] = useState("");
   const { changes, errors } = diff(fields, user as unknown as Record<string, unknown>, values);
+  const setPassword = async () => {
+    setPwNote("");
+    try {
+      await api.post(`/api/v1/admin/users/${user.id}/set-password`, { password: pw });
+      setPw("");
+      setPwNote("Password changed. The client is signed out everywhere and can sign in with the new one.");
+    } catch (e) { setPwNote(why(e)); }
+  };
   const save = async () => {
     try {
       await api.patch(`/api/v1/admin/users/${user.id}`, changes);
@@ -96,6 +106,15 @@ function UserEditor({ user, role, onClose, onSaved }: { user: UserRow; role: str
       <p className="my-2 text-muted">Suspending or closing a user signs them out immediately.</p>
       <ErrorText text={error || errors[0] || ""} />
       <button className="btn-primary w-full" disabled={!Object.keys(changes).length || errors.length > 0} onClick={save}>Save changes</button>
+      <div className="mt-3 border-t border-line pt-3">
+        <p className="mb-1 font-semibold">Set a new password</p>
+        <div className="flex gap-2">
+          <input className="field flex-1" aria-label="New password" placeholder="New password (at least 5 characters)" value={pw}
+            onChange={(e) => { setPw(e.target.value); setPwNote(""); }} autoComplete="off" />
+          <button className="btn" disabled={pw.length < 5} onClick={() => void setPassword()}>Set password</button>
+        </div>
+        {pwNote && <p className="mt-1 text-muted">{pwNote}</p>}
+      </div>
     </Modal>
   );
 }

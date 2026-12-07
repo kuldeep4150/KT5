@@ -349,6 +349,10 @@ class AdminUserPatch(_In):
     phone: str | None = Phone
 
 
+class AdminSetPasswordIn(_In):
+    password: str = Password
+
+
 class AdminAccountPatch(_In):
     status: AccountStatus | None = None
     trade_allowed: bool | None = None
