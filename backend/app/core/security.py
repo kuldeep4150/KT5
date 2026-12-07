@@ -23,7 +23,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 
 from app.core.config import get_settings
 
-PASSWORD_MIN = 10
+PASSWORD_MIN = 5
 PASSWORD_MAX = 128  # Argon2 cost is per byte: cap input to bound CPU per login attempt
 
 _ph = PasswordHasher()  # argon2id, library defaults (RFC 9106 low-memory profile)
