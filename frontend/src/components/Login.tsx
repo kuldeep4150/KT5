@@ -172,7 +172,7 @@ export default function Login({ onDone }: { onDone(): void }) {
           <div className="relative">
             <Field label="Password" icon="lock">
               <input className="auth-field pr-11" type={visible ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required
-                minLength={mode === "register" || mode === "activate" ? 10 : 1} autoComplete={mode === "login" ? "current-password" : "new-password"} />
+                minLength={mode === "register" || mode === "activate" ? 5 : 1} autoComplete={mode === "login" ? "current-password" : "new-password"} />
             </Field>
             {/* outside the label, so pressing it never counts as a click on the box */}
             <button type="button" aria-pressed={visible} aria-label="Show password" title={visible ? "Hide password" : "Show password"}
@@ -180,7 +180,7 @@ export default function Login({ onDone }: { onDone(): void }) {
               <Icon name="eye" size={18} />
             </button>
           </div>
-          {(mode === "register" || mode === "activate") && <p className="text-[12px] text-muted">Use at least 10 characters.</p>}
+          {(mode === "register" || mode === "activate") && <p className="text-[12px] text-muted">Use at least 5 characters.</p>}
           {needCode && (
             <Field label="Code from your authenticator app (or a recovery code)" icon="lock">
               <input className="auth-field" value={code} onChange={(e) => setCode(e.target.value)} required autoFocus maxLength={32}
