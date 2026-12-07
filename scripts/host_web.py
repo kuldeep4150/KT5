@@ -40,6 +40,10 @@ LOCK_PORT = 7399
 REDIS_URL = "redis://127.0.0.1:6379/0"
 REDIS_ZIP = "https://github.com/tporadowski/redis/releases/download/v5.0.14.1/Redis-x64-5.0.14.1.zip"
 CADDY_ZIP = "https://github.com/caddyserver/caddy/releases/download/v2.8.4/caddy_2.8.4_windows_amd64.zip"
+# the website process and this supervisor, so a restart never leaves the old one holding port 8000
+CLOSE_WEB = (r"Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' -and "
+             r"$_.CommandLine -match 'app\.webserver|host_web\.py.+run' } | "
+             r"ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 log = logging.getLogger("kt5.web")
 
@@ -168,7 +172,7 @@ def install() -> int:
         return 1
     write_caddyfile()
     firewall()
-    powershell("Stop-ScheduledTask -TaskName $env:T_NAME -ErrorAction SilentlyContinue; " + CLOSE_SERVER, T_NAME=TASK)
+    powershell("Stop-ScheduledTask -TaskName $env:T_NAME -ErrorAction SilentlyContinue; " + CLOSE_WEB, T_NAME=TASK)
     subprocess.call("taskkill /F /IM caddy.exe /IM redis-server.exe", shell=True,
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(2)
