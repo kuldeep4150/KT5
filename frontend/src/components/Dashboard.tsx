@@ -9,6 +9,7 @@ import { useUi } from "../store/ui";
 import { useWatch } from "../store/watch";
 import { Icon } from "./Icon";
 import { Stats } from "./ui";
+import { useFund } from "./Wallet";
 
 const GROUPS: [string, string][] = [
   ["FOREX", "Forex"], ["METAL", "Metals"], ["CRYPTO", "Crypto"], ["INDEX", "Indices"], ["COMMODITY", "Commodities"],
@@ -19,6 +20,7 @@ export default function Dashboard() {
   const specs = useMarket((s) => s.specs);
   const state = useTrading((s) => s.state);
   const cash = useCash();
+  const fund = useFund();
   const positions = useTrading((s) => s.positions.length);
   const orders = useTrading((s) => s.orders.length);
   const hidden = useWatch((s) => s.dashHidden);
@@ -35,9 +37,9 @@ export default function Dashboard() {
   return (
     <section className="h-full overflow-auto bg-bg" aria-label="Dashboard">
       <Stats label="Account at a glance" items={[
-        ["Balance", `${cash.text(state?.balance)} ${cash.unit}`],
-        ["Equity", cash.text(state?.equity)],
-        ["Available margin", cash.text(state?.free_margin)],
+        ["Available fund", `${cash.text(fund.total)} ${cash.unit}`],
+        ["Equity", cash.text(fund.equity)],
+        ["Available margin", cash.text(fund.free)],
         ["Unrealised P/L", cash.text(state?.floating), signClass(state?.floating)],
         ["Open positions", String(positions)],
         ["Pending orders", String(orders)],

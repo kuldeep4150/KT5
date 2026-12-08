@@ -12,8 +12,7 @@ import { useTheme } from "../store/theme";
 import { useTrading } from "../store/trading";
 import { useUi, type Page } from "../store/ui";
 import { Icon, type IconName } from "./Icon";
-import { useWallet } from "./Wallet";
-import { D } from "../lib/num";
+import { useFund } from "./Wallet";
 import Logo from "./Logo";
 import MarketSwitch from "./MarketSwitch";
 import { NoticeBell } from "./Notices";
@@ -29,10 +28,7 @@ export default function TopBar() {
   const { accounts, login, state, online, switchAccount, openAccount } = useTrading();
   const cash = useCash();
   // the fund the client can trade with: the wallet (deposit + credit) plus what sits in the account now
-  const { wallet } = useWallet(Number(state?.balance ?? 0) + Number(state?.credit ?? 0));
-  const fund = state && wallet
-    ? D(state.balance).plus(state.credit).plus(D(wallet.available).times(state.currency === "USC" ? 100 : 1)).toFixed(2)
-    : undefined;
+  const fund = useFund().total;
   const feed = useMarket((s) => s.feed);
   const ping = useMarket((s) => s.pingMs);
   const selected = useMarket((s) => s.selected);

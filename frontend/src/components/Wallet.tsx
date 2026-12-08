@@ -32,6 +32,19 @@ export function useWallet(version: number) {
   return { wallet, error };
 }
 
+/** The tradable fund: the wallet (deposit + credit) plus what sits in the active account, in the account's currency. */
+export function useFund() {
+  const state = useTrading((s) => s.state);
+  const { wallet } = useWallet(Number(state?.balance ?? 0) + Number(state?.credit ?? 0));
+  if (!state || !wallet) return { total: undefined, equity: undefined, free: undefined };
+  const extra = D(wallet.available).times(state.currency === "USC" ? 100 : 1);
+  return {
+    total: D(state.balance).plus(state.credit).plus(extra).toFixed(2),
+    equity: D(state.equity).plus(extra).toFixed(2),
+    free: D(state.free_margin).plus(extra).toFixed(2),
+  };
+}
+
 export function WalletCard({ wallet, error, onAdd, onWithdraw }: {
   wallet: MainWallet | null; error: string; onAdd(): void; onWithdraw(): void;
 }) {
