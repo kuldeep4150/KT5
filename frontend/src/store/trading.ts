@@ -5,6 +5,7 @@ import { cashText } from "../lib/currency";
 import { newRequestId } from "../lib/num";
 import { useCurrency } from "./currency";
 import { journal } from "./journal";
+import { useTradeError } from "./tradeError";
 
 interface TradingState {
   accounts: Account[];
@@ -62,6 +63,8 @@ export const useTrading = create<TradingState>((set, get) => {
       journal("ok", "Trade", done(await fn(login)));
       return true;
     } catch (e) {
+      if (e instanceof ApiError && e.code === "TOO_SOON")
+        useTradeError.getState().show("Can't exit yet", e.message);
       journal("error", "Trade", outcomeUnknown(e)
         ? `${what}: OUTCOME UNKNOWN (${why(e)}). Check positions and orders before sending it again.`
         : `${what} failed - ${why(e)}`);

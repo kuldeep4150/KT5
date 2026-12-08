@@ -9,6 +9,7 @@ import { ModifyOrderDialog, ModifyPositionDialog } from "./components/EditDialog
 import { ReferralPage, SupportPage } from "./components/Extras";
 import Login from "./components/Login";
 import MarketWatch from "./components/MarketWatch";
+import { TradeError } from "./components/TradeError";
 import { AlertDialog, AlertsPage, Toasts, useNoticePolling } from "./components/Notices";
 import { SupportChat } from "./components/SupportChat";
 import OrderModal from "./components/OrderModal";
@@ -141,6 +142,7 @@ function Terminal() {
         <OrderModal />
         <AlertDialog />
         <Toasts />
+        <TradeError />
         <SupportChat />
         <ModifyPositionDialog />
         <ModifyOrderDialog />
@@ -187,6 +189,7 @@ function Terminal() {
       <OrderModal />
       <AlertDialog />
       <Toasts />
+        <TradeError />
       <SupportChat />
       <ModifyPositionDialog />
       <ModifyOrderDialog />
