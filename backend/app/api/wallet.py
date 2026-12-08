@@ -10,11 +10,11 @@ from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_ops import _market, _state
-from app.api.deps import GLOBAL_READ, client_ip, current_user, limiter_of, require_roles, sessionmaker_of, transaction
+from app.api.deps import GLOBAL_READ, GLOBAL_WRITE, client_ip, current_user, limiter_of, require_roles, sessionmaker_of, transaction
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.models import JournalEntry, JournalLine, LedgerAccount, TradingAccount, User, Wallet
-from app.models.enums import ActorType
+from app.models.enums import ActorType, LedgerPurpose
 from app.services import wallet as svc
 from app.services.audit import audit
 
@@ -42,7 +42,8 @@ async def _history(s: AsyncSession, number: int, limit: int) -> list[dict]:
                     func.sum(JournalLine.credit - JournalLine.debit).over(order_by=JournalLine.id).label("running"))
              .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
              .join(LedgerAccount, LedgerAccount.id == JournalLine.ledger_account_id)
-             .where(LedgerAccount.wallet_number == number).subquery())
+             .where(LedgerAccount.wallet_number == number, LedgerAccount.purpose == LedgerPurpose.CLIENT_WALLET)
+             .subquery())
     rows = (await s.execute(select(inner).order_by(inner.c.line.desc()).limit(limit))).all()
     return [{"entry_id": r.entry, "at": r.posted_at.isoformat(), "type": r.entry_type.value,
              "description": r.description, "login": r.trading_account_login, "amount": f"{r.amount:.2f}",
@@ -54,8 +55,9 @@ async def my_wallet(request: Request, limit: int = Query(default=200, ge=1, le=5
                     user: User = Depends(current_user)) -> dict:
     async with transaction(request) as s:
         w = await svc.ensure_wallet(s, user.id)
-        return {"number": w.number, "balance": str(await svc.balance(s, w.number)), "currency": "USD",
-                "history": await _history(s, w.number, limit)}
+        bal, credit = await svc.balance(s, w.number), await svc.credit_balance(s, w.number)
+        return {"number": w.number, "balance": str(bal), "credit": str(credit), "available": str(bal + credit),
+                "currency": "USD", "history": await _history(s, w.number, limit)}
 
 
 @router.post("/wallet/transfer")
@@ -97,9 +99,17 @@ async def client_wallets(request: Request, q: str = Query(default="", max_length
     sums = (select(LedgerAccount.wallet_number.label("number"),
                    func.sum(JournalLine.credit - JournalLine.debit).label("balance"))
             .join(JournalLine, JournalLine.ledger_account_id == LedgerAccount.id)
-            .where(LedgerAccount.wallet_number.is_not(None)).group_by(LedgerAccount.wallet_number).subquery())
-    stmt = (select(Wallet.number, User.email, User.full_name, func.coalesce(sums.c.balance, 0))
-            .join(User, User.id == Wallet.user_id).outerjoin(sums, sums.c.number == Wallet.number))
+            .where(LedgerAccount.purpose == LedgerPurpose.CLIENT_WALLET).group_by(LedgerAccount.wallet_number)
+            .subquery())
+    bonus = (select(LedgerAccount.wallet_number.label("number"),
+                    func.sum(JournalLine.credit - JournalLine.debit).label("credit"))
+             .join(JournalLine, JournalLine.ledger_account_id == LedgerAccount.id)
+             .where(LedgerAccount.purpose == LedgerPurpose.WALLET_CREDIT).group_by(LedgerAccount.wallet_number)
+             .subquery())
+    stmt = (select(Wallet.number, User.email, User.full_name, func.coalesce(sums.c.balance, 0),
+                   func.coalesce(bonus.c.credit, 0))
+            .join(User, User.id == Wallet.user_id).outerjoin(sums, sums.c.number == Wallet.number)
+            .outerjoin(bonus, bonus.c.number == Wallet.number))
     if q.strip():
         escaped = q.strip().replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
         like = f"%{escaped}%"
@@ -109,7 +119,8 @@ async def client_wallets(request: Request, q: str = Query(default="", max_length
         rows = (await s.execute(stmt.order_by(Wallet.number.desc()).limit(limit))).all()
         total = await s.scalar(select(func.coalesce(func.sum(sums.c.balance), 0)))
     return {"total": f"{total:.2f}",
-            "wallets": [{"number": n, "email": e, "name": name, "balance": f"{b:.2f}"} for n, e, name, b in rows]}
+            "wallets": [{"number": n, "email": e, "name": name, "balance": f"{b:.2f}", "credit": f"{c:.2f}"}
+                        for n, e, name, b, c in rows]}
 
 
 @router.get("/admin/client-wallets/{number}")
@@ -119,4 +130,34 @@ async def client_wallet(number: int, request: Request, _: User = Depends(require
         if w is None:
             raise ApiError(404, "WALLET_NOT_FOUND", "no such wallet")
         return {"number": number, "balance": str(await svc.balance(s, number)),
-                "history": await _history(s, number, 500)}
+                "credit": str(await svc.credit_balance(s, number)), "history": await _history(s, number, 500)}
+
+
+class CreditIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    add: bool
+    amount: str = Field(pattern=r"^\d{1,9}(\.\d{1,2})?$")  # USD, as a string: never a float
+    comment: str = Field(min_length=3, max_length=180)
+    request_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@router.post("/admin/client-wallets/{number}/credit")
+async def wallet_credit(number: int, body: CreditIn, request: Request,
+                        actor: User = Depends(require_roles(*GLOBAL_WRITE))) -> dict:
+    """Add bonus credit to a client's wallet (any of their accounts can trade with it, it can never be
+    withdrawn) or take back what is still in the wallet."""
+    async with transaction(request) as s:
+        w = await s.get(Wallet, number)
+        if w is None:
+            raise ApiError(404, "WALLET_NOT_FOUND", "no such wallet")
+        if w.user_id == actor.id:
+            raise ApiError(403, "SELF_DEALING", "you cannot credit your own wallet")
+        entry, created = await svc.credit_change(
+            s, user_id=w.user_id, amount_usd=body.amount, add=body.add, idempotency_key=f"admin:{body.request_id}",
+            created_by=actor.id, description=f"{'credit added' if body.add else 'credit removed'}: {body.comment}")
+        if created:
+            audit(s, actor_type=ActorType.ADMIN, actor_user_id=actor.id,
+                  action="wallet.credit_in" if body.add else "wallet.credit_out", entity_type="wallet",
+                  entity_id=str(number), after={"amount": body.amount, "comment": body.comment, "entry": entry.id},
+                  ip=client_ip(request))
+        return {"entry_id": entry.id, "created": created, "credit": str(await svc.credit_balance(s, number))}

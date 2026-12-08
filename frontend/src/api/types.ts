@@ -86,5 +86,5 @@ export interface WalletLine {
   entry_id: number; at: string; type: string; description: string; login: number | null;
   amount: string; balance_after: string;
 }
-export interface MainWallet { number: number; balance: string; currency: string; history: WalletLine[] }
+export interface MainWallet { number: number; balance: string; credit: string; available: string; currency: string; history: WalletLine[] }
 export interface TransferResult { entry_id: number; created: boolean; wallet_balance: string; account_balance: string }

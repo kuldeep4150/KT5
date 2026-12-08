@@ -54,8 +54,9 @@ export function WalletCard({ wallet, error, onAdd, onWithdraw }: {
         </div>
       </div>
       <div>
-        <div className="text-muted">Wallet balance (used by any account you trade in)</div>
-        <b className="text-xl" data-testid="wallet-balance">{wallet ? money(wallet.balance) : "—"} <span className="text-sm text-muted">USD</span></b>
+        <div className="text-muted">Available fund (any account you trade in uses it)</div>
+        <b className="text-xl" data-testid="wallet-balance">{wallet ? money(wallet.available) : "—"} <span className="text-sm text-muted">USD</span></b>
+        {wallet && <div className="text-muted">Deposit {money(wallet.balance)} + Credit {money(wallet.credit)} (credit can be traded, not withdrawn)</div>}
       </div>
       {error && <span className="text-down">{error}</span>}
       <div className="ml-auto flex flex-wrap gap-2">

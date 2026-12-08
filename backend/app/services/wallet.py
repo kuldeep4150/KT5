@@ -26,11 +26,15 @@ async def ensure_wallet(s: AsyncSession, user_id: uuid.UUID) -> Wallet:
     if wallet is None:
         await s.execute(insert(Wallet).values(user_id=user_id).on_conflict_do_nothing(index_elements=["user_id"]))
         wallet = await s.scalar(select(Wallet).where(Wallet.user_id == user_id))
-    if await s.scalar(select(LedgerAccount.id).where(LedgerAccount.wallet_number == wallet.number)) is None:
-        await s.execute(insert(LedgerAccount).values(
-            code=f"WALLET:{wallet.number}", name=f"Main wallet {wallet.number}", kind=LedgerKind.LIABILITY,
-            purpose=LedgerPurpose.CLIENT_WALLET, currency=Currency.USD, wallet_number=wallet.number,
-        ).on_conflict_do_nothing(index_elements=["code"]))
+    have = set((await s.scalars(select(LedgerAccount.purpose).where(
+        LedgerAccount.wallet_number == wallet.number))).all())
+    for purpose, code, name in ((LedgerPurpose.CLIENT_WALLET, f"WALLET:{wallet.number}", f"Main wallet {wallet.number}"),
+                                (LedgerPurpose.WALLET_CREDIT, f"WALLETCREDIT:{wallet.number}",
+                                 f"Wallet credit {wallet.number}")):
+        if purpose not in have:
+            await s.execute(insert(LedgerAccount).values(
+                code=code, name=name, kind=LedgerKind.LIABILITY, purpose=purpose, currency=Currency.USD,
+                wallet_number=wallet.number).on_conflict_do_nothing(index_elements=["code"]))
     return wallet
 
 
@@ -39,16 +43,42 @@ async def lock_wallet(s: AsyncSession, user_id: uuid.UUID) -> Wallet:
     return await s.scalar(select(Wallet).where(Wallet.number == wallet.number).with_for_update())
 
 
-async def wallet_ledger(s: AsyncSession, number: int) -> LedgerAccount:
-    return await s.scalar(select(LedgerAccount).where(LedgerAccount.wallet_number == number))
+async def wallet_ledger(s: AsyncSession, number: int,
+                        purpose: LedgerPurpose = LedgerPurpose.CLIENT_WALLET) -> LedgerAccount:
+    return await s.scalar(select(LedgerAccount).where(LedgerAccount.wallet_number == number,
+                                                      LedgerAccount.purpose == purpose))
 
 
-async def balance(s: AsyncSession, number: int) -> Decimal:
+async def balance(s: AsyncSession, number: int, purpose: LedgerPurpose = LedgerPurpose.CLIENT_WALLET) -> Decimal:
+    """The wallet's real money (withdrawable); pass WALLET_CREDIT for its bonus credit."""
     total = await s.scalar(
         select(func.sum(JournalLine.credit - JournalLine.debit))
         .join(LedgerAccount, LedgerAccount.id == JournalLine.ledger_account_id)
-        .where(LedgerAccount.wallet_number == number))
+        .where(LedgerAccount.wallet_number == number, LedgerAccount.purpose == purpose))
     return (total or ZERO).quantize(Decimal("0.01"))
+
+
+async def credit_balance(s: AsyncSession, number: int) -> Decimal:
+    return await balance(s, number, LedgerPurpose.WALLET_CREDIT)
+
+
+async def credit_change(s: AsyncSession, *, user_id: uuid.UUID, amount_usd: Decimal | str, add: bool,
+                        idempotency_key: str, created_by: uuid.UUID, description: str) -> tuple[JournalEntry, bool]:
+    """Staff adds credit to a wallet, or takes it back (only what is still sitting in the wallet)."""
+    usd = ledger._amount(amount_usd)
+    wallet = await lock_wallet(s, user_id)
+    facility = await ledger.house_ledger(s, LedgerPurpose.HOUSE_CREDIT_FACILITY, Currency.USD)
+    mine = await wallet_ledger(s, wallet.number, LedgerPurpose.WALLET_CREDIT)
+    legs = ledger._move(facility, mine, usd) if add else ledger._move(mine, facility, usd)
+    kind = JournalEntryType.CREDIT_IN if add else JournalEntryType.CREDIT_OUT
+    replay = await ledger.find_replay(s, idempotency_key=idempotency_key, entry_type=kind, login=None, legs=legs)
+    if replay is not None:
+        return replay, False
+    if not add and usd > await credit_balance(s, wallet.number):
+        raise ApiError(409, "INSUFFICIENT_CREDIT", "that is more than the credit now in the wallet "
+                       "(credit being used by an open trade comes back when the trade is closed)")
+    return await ledger.post(s, entry_type=kind, legs=legs, login=None, idempotency_key=idempotency_key,
+                             reference=("WALLET", str(wallet.number)), created_by=created_by, description=description)
 
 
 async def _need(s: AsyncSession, wallet: Wallet, usd: Decimal) -> None:
@@ -150,37 +180,69 @@ def _no_state(_acct: TradingAccount):  # an account with no open positions never
     raise ApiError(409, "STATE_NOT_NEEDED", "no open positions to value")
 
 
+async def _credit_transfer(s: AsyncSession, *, acct: TradingAccount, usd: Decimal, to_account: bool,
+                           key: str) -> None:
+    """Bonus credit between the wallet and one of the user's accounts (a Cent account holds 100 USC per USD)."""
+    wallet = await lock_wallet(s, acct.user_id)
+    mine = await wallet_ledger(s, wallet.number, LedgerPurpose.WALLET_CREDIT)
+    client = await ledger.client_ledger(s, acct.login, LedgerPurpose.CLIENT_CREDIT)
+    amount = usd if acct.currency == Currency.USD else usd * USC_PER_USD
+    if acct.currency == Currency.USD:
+        legs = ledger._move(mine, client, usd) if to_account else ledger._move(client, mine, usd)
+    else:
+        fx_usd = await ledger.house_ledger(s, LedgerPurpose.FX_CONVERSION, Currency.USD)
+        fx_usc = await ledger.house_ledger(s, LedgerPurpose.FX_CONVERSION, Currency.USC)
+        legs = (ledger._move(mine, fx_usd, usd) + ledger._move(fx_usc, client, amount)) if to_account else (
+            ledger._move(client, fx_usc, amount) + ledger._move(fx_usd, mine, usd))
+    await ledger.post(s, entry_type=JournalEntryType.TRANSFER, legs=legs, login=acct.login, idempotency_key=key,
+                      reference=("WALLET", str(wallet.number)), created_by=acct.user_id,
+                      description=f"{'Credit from' if to_account else 'Credit to'} main wallet {wallet.number}")
+
+
 async def auto_fund(s: AsyncSession, acct: TradingAccount, shortfall: Decimal, *, key: str) -> bool:
-    """The wallet is the client's one balance: when a new trade needs more money than the account holds,
-    the shortfall (account currency) moves in from the wallet. Returns True if money was moved."""
+    """The wallet is the client's one balance (deposits first, then credit): when a new trade needs more
+    money than the account holds, the shortfall (account currency) moves in from the wallet.
+    Returns True if anything was moved."""
     if shortfall <= 0:
         return False
-    usd = shortfall if acct.currency == Currency.USD else shortfall / USC_PER_USD
-    usd = usd.quantize(Decimal("0.01"), rounding=ROUND_UP)
+    need = shortfall if acct.currency == Currency.USD else shortfall / USC_PER_USD
+    need = need.quantize(Decimal("0.01"), rounding=ROUND_UP)
     wallet = await lock_wallet(s, acct.user_id)
-    usd = min(usd, await balance(s, wallet.number))
-    if usd <= 0:
-        return False
-    await transfer(s, user_id=acct.user_id, login=acct.login, amount_usd=usd, to_account=True,
-                   idempotency_key=key, state=_no_state)
-    return True
+    real = min(need, await balance(s, wallet.number))
+    bonus = min(need - real, await credit_balance(s, wallet.number))
+    if real > 0:
+        await transfer(s, user_id=acct.user_id, login=acct.login, amount_usd=real, to_account=True,
+                       idempotency_key=key, state=_no_state)
+    if bonus > 0:
+        await _credit_transfer(s, acct=acct, usd=bonus, to_account=True, key=f"{key}:credit")
+    return real > 0 or bonus > 0
 
 
 async def sweep_to_wallet(s: AsyncSession, acct: TradingAccount, *, key: str) -> bool:
-    """When an account has nothing open, its money goes back to the wallet, ready for any other account.
-    Bonus credit stays where it is. Never raises: a failed sweep just leaves the money in the account."""
+    """When an account has nothing open, its money and credit go back to the wallet, ready for any other
+    account. Never raises: a failed sweep just leaves the money where it is."""
     try:
         await s.refresh(acct, ["balance", "credit"])
-        if acct.balance <= 0 or acct.status != AccountStatus.ACTIVE:
+        if acct.status != AccountStatus.ACTIVE:
             return False
-        usd = acct.balance if acct.currency == Currency.USD else acct.balance / USC_PER_USD
-        usd = usd.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-        if usd <= 0:
-            return False
-        async with s.begin_nested():
-            await transfer(s, user_id=acct.user_id, login=acct.login, amount_usd=usd, to_account=False,
-                           idempotency_key=key, state=_no_state)
-        return True
+        moved = False
+        if acct.balance > 0:
+            usd = acct.balance if acct.currency == Currency.USD else acct.balance / USC_PER_USD
+            usd = usd.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+            if usd > 0:
+                async with s.begin_nested():
+                    await transfer(s, user_id=acct.user_id, login=acct.login, amount_usd=usd, to_account=False,
+                                   idempotency_key=key, state=_no_state)
+                moved = True
+        # credit stays put while the balance is negative: a stop-out write-off uses it first
+        if acct.credit > 0 and acct.balance >= 0:
+            usd = acct.credit if acct.currency == Currency.USD else acct.credit / USC_PER_USD
+            usd = usd.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+            if usd > 0:
+                async with s.begin_nested():
+                    await _credit_transfer(s, acct=acct, usd=usd, to_account=False, key=f"{key}:credit")
+                moved = True
+        return moved
     except ApiError as exc:
         log.warning("sweep to wallet skipped for %s: %s", acct.login, exc.message)
         return False

@@ -59,8 +59,9 @@ class LedgerAccount(CreatedAtMixin, Base):
             "(purpose IN ('CLIENT_BALANCE','CLIENT_CREDIT')) = (trading_account_login IS NOT NULL)",
             name="client_accounts_linked",
         ),
-        CheckConstraint("(purpose = 'CLIENT_WALLET') = (wallet_number IS NOT NULL)", name="wallet_linked"),
-        Index("uq_ledger_accounts_wallet", "wallet_number", unique=True,
+        CheckConstraint("(purpose IN ('CLIENT_WALLET','WALLET_CREDIT')) = (wallet_number IS NOT NULL)",
+                        name="wallet_linked"),
+        Index("uq_ledger_accounts_wallet", "wallet_number", "purpose", unique=True,
               postgresql_where=text("wallet_number IS NOT NULL")),
         # one CLIENT_BALANCE and one CLIENT_CREDIT ledger per trading account
         Index(
