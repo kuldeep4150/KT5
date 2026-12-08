@@ -33,7 +33,7 @@ _TOPICS: tuple[tuple[tuple[str, ...], str], ...] = (
      "I can't give trading or investment advice, and nobody can promise where a price will go. Trading with "
      "leverage can lose money quickly, so only use money you can afford to lose."),
     (("withdraw", "payout", "cash out"),
-     "To withdraw: 1) Open Funds and press Transfer to move money from your trading account to your main wallet. "
+     "To withdraw: 1) Close your open trades; the money in your trading account returns to your main wallet by itself. "
      "2) Press Withdraw (USDT), choose TRC20 or BEP20, enter your own wallet address and the amount, and confirm "
      "with your password. The minimum is 10 USDT. Our team then checks and pays it; follow it under "
      "My withdrawals."),
@@ -42,8 +42,9 @@ _TOPICS: tuple[tuple[tuple[str, ...], str], ...] = (
      "(only on that network), then enter the amount and the transaction ID. After our team checks the payment it "
      "appears in your main wallet."),
     (("transfer", "wallet", "move money", "wallet id"),
-     "Your main wallet has its own ID and holds your money in USD. Deposits arrive there. In Funds, press Transfer "
-     "to move money to your Standard or Cent account, or back again. Withdrawals are paid only from the wallet."),
+     "Your main wallet has its own ID and holds your money in USD. Deposits arrive there. There is no "
+     "transfer: any account you trade in uses your wallet money by itself, and it returns to the wallet when you have "
+     "no open trades. Withdrawals are paid only from the wallet."),
     (("cent", "standard", "account type", "open account", "new account", "usc"),
      "There are two account types. A Standard account is in USD. A Cent account is in USC (100 USC = 1 USD), and "
      "1 cent lot equals 0.01 standard lot, so trades are much smaller. You can open one from Profile."),

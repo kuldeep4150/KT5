@@ -67,8 +67,8 @@ export function ReferralPage() {
 
 const QUESTIONS: [string, string][] = [
   ["How do I add funds?", "Open Funds and press Add funds (USDT). Send USDT on the network shown, then enter the amount and transaction ID. Funds appear in your main wallet after our team checks the payment."],
-  ["How do I start trading with my wallet money?", "Open Funds and press Transfer. Choose Wallet → Account, pick your Standard or Cent account and enter the amount. 1 USD is 100 USC on a Cent account."],
-  ["How do I withdraw?", "First press Transfer in Funds and move the money from your trading account to your main wallet. Then press Withdraw (USDT). Only the wallet balance can be withdrawn. If the request is rejected, the amount comes back."],
+  ["How do I start trading with my wallet money?", "Just open a trade in any of your accounts. The margin you need is taken from your wallet automatically, and the money returns to the wallet when you have no open trades. 1 USD is 100 USC on a Cent account."],
+  ["How do I withdraw?", "Close your open trades; the money in your trading account returns to your main wallet by itself. Then press Withdraw (USDT). Only the wallet balance can be withdrawn. If the request is rejected, the amount comes back."],
   ["Why was my order not accepted?", "The message in the order window or the Journal tab gives the reason, such as not enough free margin or no live price."],
   ["How do I protect my account?", "Open Profile and switch on two-step sign-in. Never share your password or codes. Our team will not ask for them."],
 ];

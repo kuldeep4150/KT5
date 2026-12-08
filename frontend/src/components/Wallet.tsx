@@ -32,8 +32,8 @@ export function useWallet(version: number) {
   return { wallet, error };
 }
 
-export function WalletCard({ wallet, error, onAdd, onWithdraw, onTransfer }: {
-  wallet: MainWallet | null; error: string; onAdd(): void; onWithdraw(): void; onTransfer(): void;
+export function WalletCard({ wallet, error, onAdd, onWithdraw }: {
+  wallet: MainWallet | null; error: string; onAdd(): void; onWithdraw(): void;
 }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -54,13 +54,12 @@ export function WalletCard({ wallet, error, onAdd, onWithdraw, onTransfer }: {
         </div>
       </div>
       <div>
-        <div className="text-muted">Wallet balance</div>
+        <div className="text-muted">Wallet balance (used by any account you trade in)</div>
         <b className="text-xl" data-testid="wallet-balance">{wallet ? money(wallet.balance) : "—"} <span className="text-sm text-muted">USD</span></b>
       </div>
       {error && <span className="text-down">{error}</span>}
       <div className="ml-auto flex flex-wrap gap-2">
         <button className="btn-primary" onClick={onAdd}>Add funds (USDT)</button>
-        <button className="btn-primary" disabled={!wallet} onClick={onTransfer}>Transfer</button>
         <button className="btn" disabled={!wallet} onClick={onWithdraw}>Withdraw (USDT)</button>
       </div>
     </section>

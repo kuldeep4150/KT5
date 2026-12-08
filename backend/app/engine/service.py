@@ -88,6 +88,7 @@ from app.models.enums import (
 )
 from app.risk.policy import LimitRule, SessionWindow, applicable_limit, check_limits, market_open
 from app.services import ledger
+from app.services import wallet as wallets
 from app.services.account_state import open_positions, spec_of
 
 log = logging.getLogger(__name__)
@@ -393,6 +394,12 @@ class TradingEngine:
         if (breach := await self._check_exposure(s, ctx, side, volume)) is not None:
             raise self._fail(order, "EXPOSURE_LIMIT", breach)
         checked = await self._check_margin(s, ctx, side, volume, price)
+        if checked.error is not None and checked.error[0] == "NOT_ENOUGH_MONEY" and checked.margin is not None:
+            # the wallet is the client's one balance: bring in what this trade is short of, then check again
+            short = checked.margin + (checked.commission or ZERO) - (checked.free_margin or ZERO)
+            if await wallets.auto_fund(s, ctx.acct, short, key=f"auto-fund:{order.ticket}"):
+                await s.refresh(ctx.acct, ["balance", "credit"])
+                checked = await self._check_margin(s, ctx, side, volume, price)
         if checked.error is not None:
             raise self._fail(order, *checked.error)
         margin, fee = checked.margin, checked.commission
@@ -463,6 +470,10 @@ class TradingEngine:
         self._event(s, pos, PositionEventType.CLOSED if remaining == 0 else PositionEventType.PARTIAL_CLOSE,
                     reason, deal_ticket, old=old, new={"volume": remaining, "margin": pos.margin, "profit": profit})
         await s.flush()
+        if remaining == 0 and not await open_positions(s, ctx.acct.login) and not await s.scalar(
+                select(func.count()).select_from(Order).where(Order.account_login == ctx.acct.login,
+                                                              Order.state == OrderState.PLACED)):
+            await wallets.sweep_to_wallet(s, ctx.acct, key=f"auto-sweep:{deal_ticket}")
         return await self._result_of(s, ctx.acct, order, profit=profit)
 
     # ================================================================ market + pending submit

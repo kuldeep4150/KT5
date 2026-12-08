@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_ops import _market, _state
 from app.api.deps import GLOBAL_READ, client_ip, current_user, limiter_of, require_roles, sessionmaker_of, transaction
+from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.models import JournalEntry, JournalLine, LedgerAccount, TradingAccount, User, Wallet
 from app.models.enums import ActorType
@@ -59,6 +60,8 @@ async def my_wallet(request: Request, limit: int = Query(default=200, ge=1, le=5
 
 @router.post("/wallet/transfer")
 async def transfer(body: TransferIn, request: Request, user: User = Depends(current_user)) -> dict:
+    if not get_settings().manual_transfers:
+        raise ApiError(403, "TRANSFERS_OFF", "there is no transfer: your wallet money is used by any account you trade in")
     lim = limiter_of(request)
     if lim is not None and (wait := await lim.consume("transfer", str(user.id), PER_HOUR, 3600)) is not None:
         raise ApiError(429, "TOO_MANY_REQUESTS", "too many transfers; try again later",

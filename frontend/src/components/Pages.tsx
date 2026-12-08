@@ -6,7 +6,7 @@ import { useTrading } from "../store/trading";
 import { Modal, Stats } from "./ui";
 import { AddFunds, MyDeposits } from "./Deposits";
 import { HistoryTab, OrdersTab, TradeTab } from "./Toolbox";
-import { Transfer, useWallet, WalletCard, WalletHistory } from "./Wallet";
+import { useWallet, WalletCard, WalletHistory } from "./Wallet";
 import { MyWithdrawals, Withdraw } from "./Withdrawals";
 
 function Page({ title, tabs, children }: { title: string; tabs?: React.ReactNode; children: React.ReactNode }) {
@@ -115,7 +115,7 @@ export function FundsPage() {
   const state = useTrading((s) => s.state);
   const login = useTrading((s) => s.login);
   const [tab, setTab] = useState<"wallet" | "history" | "deposits" | "withdrawals">("wallet");
-  const [open, setOpen] = useState<"add" | "withdraw" | "transfer" | null>(null);
+  const [open, setOpen] = useState<"add" | "withdraw" | null>(null);
   const [sent, setSent] = useState(0); // goes up after every change, so the lists reload
   const { wallet, error } = useWallet(sent);
   const changed = () => setSent((n) => n + 1);
@@ -129,7 +129,7 @@ export function FundsPage() {
       </div>
     }>
       <div className="flex h-full flex-col overflow-auto">
-        <WalletCard wallet={wallet} error={error} onAdd={() => setOpen("add")} onWithdraw={() => setOpen("withdraw")} onTransfer={() => setOpen("transfer")} />
+        <WalletCard wallet={wallet} error={error} onAdd={() => setOpen("add")} onWithdraw={() => setOpen("withdraw")} />
         <h2 className="px-3 pt-3 text-sm font-semibold">{login === null ? "No trading account yet" : `Trading account ${login} (${cash.unit})`}</h2>
         <Stats label="Funds summary" items={[
           ["Balance", cash.text(state?.balance)],
@@ -147,7 +147,6 @@ export function FundsPage() {
           {tab === "withdrawals" && <MyWithdrawals version={sent} />}
         </div>
       </div>
-      {open === "transfer" && <Transfer balance={wallet?.balance ?? "0.00"} onClose={close} onDone={changed} />}
       {open === "withdraw" && <Withdraw balance={wallet?.balance ?? "0.00"} onClose={close} onSent={() => { setTab("withdrawals"); changed(); }} />}
       {open === "add" && <AddFunds onClose={close} onSent={() => { setTab("deposits"); changed(); }} />}
     </Page>

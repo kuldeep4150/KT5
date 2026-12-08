@@ -110,7 +110,7 @@ export function AddFunds({ onClose, onSent }: { onClose(): void; onSent(): void 
                 <input className="field font-mono" value={tx} maxLength={70} spellCheck={false} autoComplete="off" onChange={(e) => setTx(e.target.value.trim())} />
               </label>
               {problem && <p className="text-down">{problem}</p>}
-              <p className="text-muted">1 USDT is added to your main wallet as 1 USD. Then use Transfer to move it to a trading account.</p>
+              <p className="text-muted">1 USDT is added to your main wallet as 1 USD. Any trading account you trade in uses it automatically.</p>
               {error && <p role="alert" className="text-down">{error}</p>}
               <button className="btn-primary w-full py-2" disabled={!valid || busy}>{busy ? "Sending…" : "I have sent it"}</button>
             </>

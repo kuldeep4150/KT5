@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     login_window_s: int = 300
     password_hash_workers: int = 4  # Argon2 thread pool per API process
 
+    # the wallet is one shared balance: trades pull money from it by themselves, so clients have no Transfer
+    manual_transfers: bool = False
+
     # ---- confirmation codes by email (app/services/mailer.py) ---------------
     # a Brevo API key; the sender is chosen in the back office (or here, until it is). Without a key and
     # a sender, new users are not asked for a code

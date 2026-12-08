@@ -86,7 +86,7 @@ export function Withdraw({ balance, onClose, onSent }: { balance: string; onClos
                 title="Use the whole main wallet balance" onClick={() => change(setAmount)(balance)}>MAX</button>
             </span>
           </div>
-          <p className="text-muted">In your main wallet: <b>{money(balance)} USDT</b> · minimum {MINIMUM} USDT. Money on a trading account must be transferred to the wallet first.</p>
+          <p className="text-muted">In your main wallet: <b>{money(balance)} USDT</b> · minimum {MINIMUM} USDT. Money in a trading account returns to the wallet when you have no open trades.</p>
           {low && <p className="text-down">The minimum is {MINIMUM} USDT.</p>}
           {high && <p className="text-down">That is more than your main wallet holds.</p>}
           {/* a saved sign-in belongs here: without this the browser puts the email in the box above the password */}

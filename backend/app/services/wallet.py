@@ -4,7 +4,8 @@ account, always in that order), checks the money is there, and posts one balance
 from __future__ import annotations
 
 import uuid
-from decimal import Decimal
+import logging
+from decimal import ROUND_DOWN, ROUND_UP, Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -15,6 +16,8 @@ from app.finance.money import USC_PER_USD, ZERO
 from app.models import JournalEntry, JournalLine, LedgerAccount, TradingAccount, Wallet
 from app.models.enums import AccountStatus, Currency, JournalEntryType, LedgerKind, LedgerPurpose
 from app.services import ledger
+
+log = logging.getLogger(__name__)
 
 
 async def ensure_wallet(s: AsyncSession, user_id: uuid.UUID) -> Wallet:
@@ -141,3 +144,43 @@ async def transfer(s: AsyncSession, *, user_id: uuid.UUID, login: int, amount_us
         s, entry_type=JournalEntryType.TRANSFER, legs=legs, login=login, idempotency_key=idempotency_key,
         reference=("WALLET", str(wallet.number)), created_by=user_id,
         description=f"{'From' if to_account else 'To'} main wallet {wallet.number}")
+
+
+def _no_state(_acct: TradingAccount):  # an account with no open positions never needs its state valued
+    raise ApiError(409, "STATE_NOT_NEEDED", "no open positions to value")
+
+
+async def auto_fund(s: AsyncSession, acct: TradingAccount, shortfall: Decimal, *, key: str) -> bool:
+    """The wallet is the client's one balance: when a new trade needs more money than the account holds,
+    the shortfall (account currency) moves in from the wallet. Returns True if money was moved."""
+    if shortfall <= 0:
+        return False
+    usd = shortfall if acct.currency == Currency.USD else shortfall / USC_PER_USD
+    usd = usd.quantize(Decimal("0.01"), rounding=ROUND_UP)
+    wallet = await lock_wallet(s, acct.user_id)
+    usd = min(usd, await balance(s, wallet.number))
+    if usd <= 0:
+        return False
+    await transfer(s, user_id=acct.user_id, login=acct.login, amount_usd=usd, to_account=True,
+                   idempotency_key=key, state=_no_state)
+    return True
+
+
+async def sweep_to_wallet(s: AsyncSession, acct: TradingAccount, *, key: str) -> bool:
+    """When an account has nothing open, its money goes back to the wallet, ready for any other account.
+    Bonus credit stays where it is. Never raises: a failed sweep just leaves the money in the account."""
+    try:
+        await s.refresh(acct, ["balance", "credit"])
+        if acct.balance <= 0 or acct.status != AccountStatus.ACTIVE:
+            return False
+        usd = acct.balance if acct.currency == Currency.USD else acct.balance / USC_PER_USD
+        usd = usd.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+        if usd <= 0:
+            return False
+        async with s.begin_nested():
+            await transfer(s, user_id=acct.user_id, login=acct.login, amount_usd=usd, to_account=False,
+                           idempotency_key=key, state=_no_state)
+        return True
+    except ApiError as exc:
+        log.warning("sweep to wallet skipped for %s: %s", acct.login, exc.message)
+        return False
