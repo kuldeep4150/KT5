@@ -58,7 +58,7 @@ export function WalletCard({ wallet, error, onAdd, onWithdraw }: {
     }
   };
   return (
-    <section aria-label="Main wallet" className="m-3 mb-0 flex shrink-0 flex-wrap items-center gap-x-8 gap-y-3 rounded-lg border border-accent/50 bg-panel p-3">
+    <section aria-label="Main wallet" className="m-3 mb-0 flex shrink-0 flex-wrap items-center gap-x-8 gap-y-3 rounded-lg border border-accent/50 bg-panel p-3 max-md:m-1.5 max-md:mb-0 max-md:gap-x-3 max-md:gap-y-1.5 max-md:p-2">
       <div>
         <div className="text-muted">Main wallet ID</div>
         <div className="flex items-center gap-2">
@@ -67,12 +67,12 @@ export function WalletCard({ wallet, error, onAdd, onWithdraw }: {
         </div>
       </div>
       <div>
-        <div className="text-muted">Available fund (any account you trade in uses it)</div>
-        <b className="text-xl" data-testid="wallet-balance">{wallet ? money(wallet.available) : "—"} <span className="text-sm text-muted">USD</span></b>
-        {wallet && <div className="text-muted">Deposit {money(wallet.balance)} + Credit {money(wallet.credit)} (credit can be traded, not withdrawn)</div>}
+        <div className="text-muted max-md:text-[11px]">Available fund <span className="max-md:hidden">(any account you trade in uses it)</span></div>
+        <b className="text-xl max-md:text-lg" data-testid="wallet-balance">{wallet ? money(wallet.available) : "—"} <span className="text-sm text-muted">USD</span></b>
+        {wallet && <div className="text-muted max-md:text-[11px]">Deposit {money(wallet.balance)} + Credit {money(wallet.credit)}<span className="max-md:hidden"> (credit can be traded, not withdrawn)</span></div>}
       </div>
       {error && <span className="text-down">{error}</span>}
-      <div className="ml-auto flex flex-wrap gap-2">
+      <div className="ml-auto flex flex-wrap gap-2 max-md:w-full max-md:gap-1.5 [&>button]:max-md:flex-1 [&>button]:max-md:py-1.5 [&>button]:max-md:text-[12px]">
         <button className="btn-primary" onClick={onAdd}>Add funds (USDT)</button>
         <button className="btn" disabled={!wallet} onClick={onWithdraw}>Withdraw (USDT)</button>
       </div>

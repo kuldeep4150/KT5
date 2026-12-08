@@ -4,7 +4,9 @@ import { useCash } from "../store/currency";
 import { useMarket } from "../store/market";
 import { useTrading } from "../store/trading";
 import { useUi } from "../store/ui";
-import { Rows, SwipeAction } from "./parts";
+import { Stats } from "../components/ui";
+import { useFund } from "../components/Wallet";
+import { SwipeAction } from "./parts";
 
 export default function MobileTrade() {
   const cash = useCash();
@@ -19,9 +21,10 @@ export default function MobileTrade() {
   const quotes = useMarket((s) => s.quotes);
   const account = accounts.find((a) => a.login === login);
   const level = state?.margin_level;
+  const fund = useFund();
 
   return (
-    <div className="h-full space-y-2 overflow-auto bg-bg p-2">
+    <div className="h-full space-y-1.5 overflow-auto bg-bg p-1.5">
       <div className="flex items-center justify-between gap-2">
         <div>
           <div className="text-[14px] font-bold">{account ? `Account ${account.login}` : "No account yet"}</div>
@@ -36,15 +39,14 @@ export default function MobileTrade() {
       )}
       {account && !account.trade_allowed && <div className="rounded-lg bg-raised px-3 py-2 text-warn">Trading is disabled on this account</div>}
 
-      <Rows label="Account summary" items={[
-        ["Balance", cash.text(state?.balance)],
-        ["Credit", cash.text(state?.credit)],
-        ["Equity", cash.text(state?.equity)],
+      <div className="-mx-2 -my-1"><Stats label="Account summary" items={[
+        ["Available fund", cash.text(fund.total)],
+        ["Equity", cash.text(fund.equity)],
         ["Margin", cash.text(state?.margin)],
-        ["Free margin", cash.text(state?.free_margin), state ? signClass(state.free_margin) : ""],
+        ["Free margin", cash.text(fund.free), state ? signClass(state.free_margin) : ""],
         ["Margin level", level ? `${level}%` : "—", state?.margin_call ? "text-warn" : ""],
         ["Profit / Loss", cash.text(state?.floating), signClass(state?.floating)],
-      ]} />
+      ]} /></div>
       {state && !state.complete && <p className="text-warn">Some positions have no price ({state.unpriced.join(", ")}): totals are partial.</p>}
 
       <h2 className="pt-1 text-[13px] font-semibold uppercase tracking-wide text-muted">Positions ({positions.length}) <span className="font-normal normal-case tracking-normal">· swipe left to close</span></h2>
@@ -52,7 +54,7 @@ export default function MobileTrade() {
         {positions.map((p) => (
           <li key={p.ticket} data-ticket={p.ticket}>
             <SwipeAction label="Close" disabled={busy[`pos:${p.ticket}`]} onSwipe={() => void close(p)}>
-            <div className="rounded-lg border border-line bg-panel p-2">
+            <div className="rounded-lg border border-line bg-panel px-2 py-1.5">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <b className="text-[14px]">{p.symbol}</b>{" "}
@@ -62,9 +64,9 @@ export default function MobileTrade() {
             </div>
             <div className="mt-0.5 text-[13px]">{p.price_open} → {p.price_current ?? "—"}</div>
             <div className="text-[11px] text-muted">#{p.ticket} · S/L {p.sl ?? "—"} · T/P {p.tp ?? "—"}{p.swap !== "0.00" ? ` · swap ${cash.text(p.swap)}` : ""}</div>
-            <div className="mt-1.5 flex gap-2">
-              <button className="btn flex-1 py-2 text-[13px]" onClick={() => useUi.getState().editPosition(p.ticket)}>Modify</button>
-              <button className="btn flex-1 py-2 text-[13px]" disabled={busy[`pos:${p.ticket}`]} onClick={() => void close(p)}>Close</button>
+            <div className="mt-1 flex gap-1.5">
+              <button className="btn flex-1 py-1.5 text-[12px]" onClick={() => useUi.getState().editPosition(p.ticket)}>Modify</button>
+              <button className="btn flex-1 py-1.5 text-[12px]" disabled={busy[`pos:${p.ticket}`]} onClick={() => void close(p)}>Close</button>
             </div>
             </div>
             </SwipeAction>

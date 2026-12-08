@@ -44,7 +44,7 @@ export default function Dashboard() {
         ["Open positions", String(positions)],
         ["Pending orders", String(orders)],
       ]} />
-      <div className="flex flex-wrap items-center justify-end gap-2 px-3">
+      <div className="flex flex-wrap items-center justify-end gap-2 px-3 max-md:gap-1 max-md:px-1.5">
         <select className="field w-72 max-w-full" aria-label="Add symbol to the dashboard" value="" disabled={!removed.length}
           onChange={(e) => { if (e.target.value) setDashboard(e.target.value, true); }}>
           <option value="">{removed.length ? "+ Add symbol…" : "All symbols are shown"}</option>
@@ -53,9 +53,9 @@ export default function Dashboard() {
         {removed.length > 0 && <button className="btn" onClick={resetDashboard}>Show all</button>}
       </div>
       {sections.map((g) => (
-        <div key={g.title} className="px-3 pb-3">
-          <h2 className="py-2 text-sm font-semibold">{g.title}</h2>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2">
+        <div key={g.title} className="px-3 pb-3 max-md:px-1.5 max-md:pb-1.5">
+          <h2 className="py-2 text-sm font-semibold max-md:py-1 max-md:text-xs max-md:uppercase max-md:tracking-wide max-md:text-muted">{g.title}</h2>
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2 max-md:grid-cols-2 max-md:gap-1.5">
             {g.list.map((s) => specs[s] && <Card key={s} spec={specs[s]} />)}
           </ul>
         </div>
@@ -77,11 +77,11 @@ function Card({ spec }: { spec: Spec }) {
   const order = (side: "BUY" | "SELL") => { useMarket.getState().select(s); useUi.getState().openOrder(s, side); };
 
   return (
-    <li className="rounded-lg border border-line bg-panel p-3" data-card={s}>
+    <li className="min-w-0 rounded-lg border border-line bg-panel p-3 max-md:p-1.5" data-card={s}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <button className="text-sm font-semibold hover:text-accent" onClick={show}>{s}</button>
-          <div className="truncate text-[11px] text-muted">{spec.description}</div>
+          <div className="truncate text-[11px] text-muted max-md:hidden">{spec.description}</div>
         </div>
         <span className="flex shrink-0 items-center gap-1">
           {q && q.st !== "OK" && <span className="rounded bg-warn/20 px-1 text-[10px] text-warn">{q.st}</span>}
@@ -89,12 +89,12 @@ function Card({ spec }: { spec: Spec }) {
             onClick={() => useWatch.getState().setDashboard(s, false)}><Icon name="trash" size={15} /></button>
         </span>
       </div>
-      <div className="mt-2 flex items-baseline justify-between gap-2">
-        <span className={`text-lg font-semibold ${q?.st === "OK" ? "" : "text-muted"}`}>{q?.b ?? "—"}</span>
+      <div className="mt-2 flex items-baseline justify-between gap-2 max-md:mt-0.5">
+        <span className={`text-lg font-semibold max-md:text-[15px] ${q?.st === "OK" ? "" : "text-muted"}`}>{q?.b ?? "—"}</span>
         <span className={tone}>{change ? `${change.dir > 0 ? "▲" : change.dir < 0 ? "▼" : ""} ${change.percent}` : "—"}</span>
       </div>
       <div className="flex justify-between text-[11px] text-muted"><span>H {q?.h ?? "—"}</span><span>L {q?.l ?? "—"}</span></div>
-      <div className="mt-2 grid grid-cols-3 gap-1">
+      <div className="mt-2 grid grid-cols-3 gap-1 max-md:mt-1">
         <button className="rounded bg-buy py-1 font-semibold text-white disabled:opacity-40" disabled={login === null}
           aria-label={`Buy ${s} from dashboard`} onClick={() => order("BUY")}>Buy</button>
         <button className="rounded bg-sell py-1 font-semibold text-white disabled:opacity-40" disabled={login === null}

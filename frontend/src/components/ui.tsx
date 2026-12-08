@@ -21,11 +21,11 @@ export function Modal({ title, onClose, children, width = "max-w-md" }: {
 /** A row of small figure cards: [label, value, extra class]. */
 export function Stats({ label, items }: { label: string; items: [string, string, string?][] }) {
   return (
-    <dl className="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2 bg-bg p-3" aria-label={label}>
+    <dl className="grid shrink-0 grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2 bg-bg p-3 max-md:grid-cols-3 max-md:gap-1 max-md:p-1.5" aria-label={label}>
       {items.map(([k, v, cls]) => (
-        <div key={k} className="rounded-lg border border-line bg-panel px-3 py-2">
-          <dt className="text-muted">{k}</dt>
-          <dd className={`text-base font-semibold ${cls ?? ""}`}>{v}</dd>
+        <div key={k} className="min-w-0 rounded-lg border border-line bg-panel px-3 py-2 max-md:px-2 max-md:py-1">
+          <dt className="truncate text-muted max-md:text-[10px] max-md:leading-tight">{k}</dt>
+          <dd className={`truncate text-base font-semibold max-md:text-[13px] ${cls ?? ""}`}>{v}</dd>
         </div>
       ))}
     </dl>

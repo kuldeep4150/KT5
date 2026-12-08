@@ -12,7 +12,7 @@ const TILES: [string, IconName, PortalTab, MoreView?][] = [
   ["Reports", "bars", "reports"],
   ["Profile", "user", "more", "profile"],
   ["Referral", "star", "more", "referral"],
-  ["Price alerts", "bell", "more", "alerts"],
+  ["Alerts", "bell", "more", "alerts"],
   ["Support", "help", "support"],
 ];
 
@@ -27,11 +27,11 @@ export default function PortalHome() {
   return (
     <div className="h-full overflow-auto bg-bg pb-4">
       <WalletCard wallet={wallet} error={error} onAdd={() => setOpen("add")} onWithdraw={() => setOpen("withdraw")} />
-      <nav aria-label="Client portal menu" className="grid grid-cols-3 gap-2 p-3">
+      <nav aria-label="Client portal menu" className="grid grid-cols-6 gap-1 px-1.5 pb-1 pt-1.5">
         {TILES.map(([label, icon, tab, more]) => (
           <button key={label} onClick={() => { nav.setPortal(tab); if (more) nav.setMore(more); }}
-            className="flex flex-col items-center gap-1.5 rounded-xl border border-line bg-panel py-3 text-[12px] font-semibold">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/15 text-accent"><Icon name={icon} size={18} /></span>
+            className="flex min-w-0 flex-col items-center gap-0.5 rounded-lg border border-line bg-panel py-1.5 text-[10px] font-semibold">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent/15 text-accent"><Icon name={icon} size={15} /></span>
             {label}
           </button>
         ))}
