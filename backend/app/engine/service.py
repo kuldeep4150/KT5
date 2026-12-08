@@ -586,15 +586,9 @@ class TradingEngine:
             ready = pos.opened_at + timedelta(seconds=hold)
             wait = int((ready - self.clock()).total_seconds()) + 1
             if wait > 0:
-                if hold % 60 == 0:
-                    span = f"{hold // 60} min"
-                elif hold < 60:
-                    span = f"{hold} s"
-                else:
-                    span = f"{hold // 60} min {hold % 60} s"
                 raise self._fail(order, "TOO_SOON",
-                                 f"A trade can be closed {span} after it opens. "
-                                 f"Try again in {wait // 60}:{wait % 60:02d}.", status=403)
+                                 f"You can't exit before {hold} seconds after the trade opens. "
+                                 f"Try again in {wait} seconds.", status=403)
         remaining = pos.volume - vol
         if vol > pos.volume or (remaining > 0 and (validate_volume(vol, ctx.spec) is not None
                                                    or remaining < ctx.spec.volume_min)):
