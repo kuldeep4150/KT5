@@ -9,6 +9,8 @@ import { applyTick } from "../lib/bars";
 import { macd, rsi, sma, type Series } from "../lib/indicators";
 import { buildLines, dragResult, type ChartLine, type LineKind } from "../lib/lines";
 import { roundPrice } from "../lib/num";
+import { members } from "../lib/watch";
+import { useWatch } from "../store/watch";
 import { journal } from "../store/journal";
 import { rightRoom, useChartView } from "../store/chartView";
 import { useMarket } from "../store/market";
@@ -74,6 +76,12 @@ export default function Chart() {
   const [show, setShow] = useState({ ma: true, rsi: false, macd: false });
   const [status, setStatus] = useState("Loading…");
   const mode = useTheme((s) => s.mode);
+  // the symbols of the open watchlist, to pick the chart from (and to drop one onto the chart)
+  const all = useMarket((s) => s.symbols);
+  const { main: mainList, lists, active } = useWatch();
+  const choices = members(all, { main: mainList, lists }, active);
+  if (symbol && !choices.includes(symbol)) choices.unshift(symbol);
+  const [dropping, setDropping] = useState(false);
 
   const box = useRef<HTMLDivElement>(null);
   const rsiBox = useRef<HTMLDivElement>(null);
@@ -208,7 +216,10 @@ export default function Chart() {
   return (
     <div className="flex h-full flex-col bg-bg">
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line bg-panel px-2 py-1">
-        <b className="mr-1">{symbol}</b>
+        <select className="field mr-1 w-auto py-0.5 font-bold" aria-label="Chart symbol" value={symbol ?? ""}
+          onChange={(e) => useMarket.getState().select(e.target.value)}>
+          {choices.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
         {TIMEFRAMES.map((t) => (
           <button key={t} aria-pressed={tf === t} className={`rounded px-1.5 py-0.5 ${tf === t ? "bg-accent text-white" : "text-muted hover:text-ink"}`} onClick={() => setTf(t)}>{t}</button>
         ))}
@@ -238,7 +249,14 @@ export default function Chart() {
         <span className="ml-auto text-muted">{status || "Bid · UTC"}</span>
       </div>
       {/* the buttons sit beside the chart element, so a click on them never reaches the chart */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className={`relative flex min-h-0 flex-1 flex-col ${dropping ? "ring-2 ring-inset ring-accent" : ""}`}
+        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDropping(true); }}
+        onDragLeave={() => setDropping(false)}
+        onDrop={(e) => {
+          e.preventDefault(); setDropping(false);
+          const dropped = e.dataTransfer.getData("text/plain");
+          if (all.includes(dropped)) useMarket.getState().select(dropped); // a symbol dragged from the watchlist
+        }}>
         <div ref={box} className="min-h-0 flex-1" data-testid="chart" />
         <OneClick />
       </div>

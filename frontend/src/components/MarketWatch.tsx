@@ -21,7 +21,8 @@ export default function MarketWatch() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(false);
   const shown = visibleSymbols(symbols, { main, lists }, active, search, (s) => specs[s]?.description ?? "");
-  const absent = symbols.filter((s) => !members(symbols, { main, lists }, active).includes(s));
+  const inList = members(symbols, { main, lists }, active);
+  const absent = symbols.filter((s) => !inList.includes(s));
 
   return (
     <div className="flex h-full flex-col bg-panel">
@@ -36,6 +37,7 @@ export default function MarketWatch() {
       </div>
       <ul className="min-h-0 flex-1 overflow-auto" aria-label="Market Watch">
         {shown.map((s, i) => <Row key={s} symbol={s} editing={editing && !search}
+          pin={search ? (inList.includes(s) ? "in" : () => add(active, s)) : undefined} listName={LISTS[active]}
           first={i === 0} last={i === shown.length - 1}
           dnd={search ? undefined : {
             over: over === s && drag !== null && drag !== s,
@@ -79,7 +81,9 @@ export default function MarketWatch() {
 
 interface Dnd { over: boolean; start(): void; enter(): void; drop(): void; end(): void }
 
-function Row({ symbol: s, editing, first, last, dnd }: { symbol: string; editing: boolean; first: boolean; last: boolean; dnd?: Dnd }) {
+function Row({ symbol: s, editing, first, last, dnd, pin, listName }: {
+  symbol: string; editing: boolean; first: boolean; last: boolean; dnd?: Dnd; pin?: "in" | (() => void); listName: string;
+}) {
   const q = useMarket((st) => st.quotes[s]);
   const spec = useMarket((st) => st.specs[s]);
   const selected = useMarket((st) => st.selected === s);
@@ -98,8 +102,8 @@ function Row({ symbol: s, editing, first, last, dnd }: { symbol: string; editing
 
   return (
     <li data-symbol={s} onClick={() => select(s)} onDoubleClick={() => openOrder(s)} aria-current={selected || undefined}
-      draggable={!!dnd} title={dnd ? "Drag to move this symbol up or down" : undefined}
-      onDragStart={(e) => { if (!dnd) return; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s); dnd.start(); }}
+      draggable title="Drag onto the chart to open it" // also to move the symbol up or down when the list is not filtered
+      onDragStart={(e) => { e.dataTransfer.effectAllowed = "copyMove"; e.dataTransfer.setData("text/plain", s); dnd?.start(); }}
       onDragOver={(e) => { if (!dnd) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; dnd.enter(); }}
       onDrop={(e) => { if (!dnd) return; e.preventDefault(); dnd.drop(); }}
       onDragEnd={() => dnd?.end()}
@@ -107,6 +111,13 @@ function Row({ symbol: s, editing, first, last, dnd }: { symbol: string; editing
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <button className="text-[13px] font-semibold" onClick={() => select(s)}>{s}</button>
+          {/* a search result that is not in the chosen list: one tap on + puts it there */}
+          {typeof pin === "function" && (
+            <button className="ml-1.5 rounded-full bg-accent px-2 text-[13px] font-bold leading-5 text-white"
+              aria-label={`Add ${s} to ${listName}`} title={`Add to ${listName}`}
+              onClick={(e) => { e.stopPropagation(); pin(); }}>+ Add</button>
+          )}
+          {pin === "in" && <span className="ml-1.5 text-[11px] text-up" title={`In ${listName}`}>✓ in {listName}</span>}
           {q && !live && (shut
             ? <span className="ml-1 rounded bg-raised px-1 text-[10px] text-muted" title="Market closed: prices resume when it opens">Closed</span>
             : <span className="ml-1 rounded bg-warn/20 px-1 text-[10px] text-warn">{q.st}</span>)}
