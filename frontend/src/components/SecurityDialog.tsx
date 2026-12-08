@@ -3,6 +3,7 @@ import { api, ApiError } from "../api/client";
 import { groupKey } from "../lib/mfa";
 import { useSession, type Me } from "../store/me";
 import { useUi } from "../store/ui";
+import { QrCode } from "./QrCode";
 import { Modal } from "./ui";
 
 /** Switch two-step sign-in (authenticator app) on or off. */
@@ -102,11 +103,15 @@ function Security({ me }: { me: Me }) {
       setRecovery(codes);
       await reload();
     })}>
-      <p>1. In your authenticator app choose <b>add account → enter a setup key</b>.</p>
-      <p>2. Use any name, such as KT5, type this key and keep the type "time based":</p>
-      <p className="select-all rounded border border-line bg-bg p-2 text-center font-mono text-base">{groupKey(key.secret)}</p>
-      <p className="text-muted">On this phone? <a className="underline" href={key.uri}>Open in the authenticator app</a></p>
-      <p>3. Enter the 6-digit code the app now shows.</p>
+      <p>1. In your authenticator app choose <b>add account → scan QR code</b>, then point the camera at this picture:</p>
+      <QrCode text={key.uri} />
+      <details className="text-muted">
+        <summary className="cursor-pointer">Can't scan? Type a setup key instead</summary>
+        <p className="mt-2">Choose <b>enter a setup key</b>, use any name such as KT5, keep the type "time based", and type:</p>
+        <p className="select-all mt-2 rounded border border-line bg-bg p-2 text-center font-mono text-base text-ink">{groupKey(key.secret)}</p>
+        <p className="mt-2">On this phone? <a className="underline" href={key.uri}>Open in the authenticator app</a></p>
+      </details>
+      <p>2. Enter the 6-digit code the app now shows.</p>
       {codeField("6-digit code")}
       {errorText}
       <button className="btn-primary w-full py-1.5" disabled={busy}>Switch on</button>
