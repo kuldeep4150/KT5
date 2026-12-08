@@ -54,6 +54,7 @@ from app.risk.policy import (
     swap_amount,
 )
 from app.services import ledger
+from app.services import wallet as wallets
 from app.services.account_state import open_positions, spec_of
 
 log = logging.getLogger(__name__)
@@ -174,6 +175,24 @@ class RiskService:
                             "MARGIN CALL" if risk.in_margin_call else "margin call cleared", risk.state.margin_level)
             return risk
 
+    async def top_up(self, login: int) -> bool:
+        """The client's tradable fund is the wallet (deposit + credit) plus the account: when the account's
+        margin level falls under the margin-call level, bring in from the wallet what lifts it a little
+        above that level. Margin call and stop-out only follow once the wallet has nothing left."""
+        async with self.sm() as s, s.begin():
+            acct = await ledger.lock_account(s, login)
+            group = await s.get(AccountGroup, acct.group_id)
+            risk = await self.evaluate(s, acct, group)
+            st = risk.state
+            if not st.complete or st.margin <= 0 or st.margin_level is None or st.margin_level >= group.margin_call_level:
+                return False
+            target = st.margin * group.margin_call_level * Decimal("1.05") / 100
+            short = q_money(target - st.equity)
+            moved = await wallets.auto_fund(s, acct, short, key=f"auto-topup:{login}:{time.time_ns()}")
+            if moved:
+                log.warning("account %s topped up from the wallet (margin level was %s)", login, st.margin_level)
+            return moved
+
     async def stop_out(self, login: int, *, max_steps: int = 500) -> int:
         """Close positions (worst first) until the margin level is back at/above the stop-out
         level. One position per transaction, each re-evaluated under lock. Returns closes done."""
@@ -259,6 +278,12 @@ class RiskService:
                 self._failed("negative balance settlement", login)
         for risk in await self.scan():
             stats["accounts"] += 1
+            if risk.in_margin_call:
+                try:
+                    if await self.top_up(risk.login):
+                        risk = await self.check_account(risk.login)  # fresh numbers after the top-up
+                except Exception:
+                    self._failed("wallet top-up", risk.login)
             if not (risk.in_margin_call != risk.margin_call_active or risk.stop_out_due):
                 continue
             due = risk.stop_out_due

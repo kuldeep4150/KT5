@@ -12,6 +12,8 @@ import { useTheme } from "../store/theme";
 import { useTrading } from "../store/trading";
 import { useUi, type Page } from "../store/ui";
 import { Icon, type IconName } from "./Icon";
+import { useWallet } from "./Wallet";
+import { D } from "../lib/num";
 import Logo from "./Logo";
 import MarketSwitch from "./MarketSwitch";
 import { NoticeBell } from "./Notices";
@@ -26,6 +28,11 @@ export default function TopBar() {
   const page = useUi((s) => s.page);
   const { accounts, login, state, online, switchAccount, openAccount } = useTrading();
   const cash = useCash();
+  // the fund the client can trade with: the wallet (deposit + credit) plus what sits in the account now
+  const { wallet } = useWallet(Number(state?.balance ?? 0) + Number(state?.credit ?? 0));
+  const fund = state && wallet
+    ? D(state.balance).plus(state.credit).plus(D(wallet.available).times(state.currency === "USC" ? 100 : 1)).toFixed(2)
+    : undefined;
   const feed = useMarket((s) => s.feed);
   const ping = useMarket((s) => s.pingMs);
   const selected = useMarket((s) => s.selected);
@@ -69,9 +76,9 @@ export default function TopBar() {
           ))}
         </nav>
         <button className="flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-white/5 px-3 py-1.5 font-semibold hover:bg-raised"
-          title={state ? `Balance. Equity ${cash.text(state.equity)}, open profit ${cash.text(state.floating)}` : "Balance"}
-          aria-label="Balance" onClick={() => useUi.getState().setPage("funds")}>
-          <Icon name="wallet" />{cash.text(state?.balance)} {cash.unit}
+          title={state ? `Available fund (deposit + credit). Equity ${cash.text(state.equity)}, open profit ${cash.text(state.floating)}` : "Available fund"}
+          aria-label="Available fund" onClick={() => useUi.getState().setPage("funds")}>
+          <Icon name="wallet" />{cash.text(fund)} {cash.unit}
         </button>
         <button className="btn-primary whitespace-nowrap py-1.5" disabled={login === null} title="New order (F9)"
           onClick={() => useUi.getState().openOrder(selected, "BUY")}>+ Order</button>

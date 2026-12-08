@@ -170,6 +170,7 @@ class AccountStateOut(BaseModel):
     complete: bool  # false: some open position couldn't be priced; equity is partial
     margin_call: bool  # the risk engine flagged this account (margin level below the margin-call level)
     unpriced: list[str]
+    min_close_seconds: int = 0  # the group's minimum holding time before a client may close a trade
     positions: list[PositionValueOut]
 
 

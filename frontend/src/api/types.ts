@@ -22,7 +22,7 @@ export interface Account {
 export interface AccountState {
   login: number; currency: string; balance: string; credit: string; floating: string; swap: string;
   equity: string; margin: string; free_margin: string; margin_level: string | null; complete: boolean;
-  margin_call: boolean; unpriced: string[];
+  margin_call: boolean; unpriced: string[]; min_close_seconds?: number;
 }
 export interface Position {
   ticket: number; symbol: string; side: Side; volume: string; price_open: string; sl: string | null;

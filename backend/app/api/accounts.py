@@ -71,7 +71,8 @@ async def state(login: int, request: Request, user: User = Depends(current_user)
             return None if q is None else (q.bid, q.ask)
 
         st = await compute(s, acct, quote, market.display_rates or market.rates)
-    return AccountStateOut(
+        hold = (await s.get(AccountGroup, acct.group_id)).min_close_seconds or 0
+    return AccountStateOut(min_close_seconds=hold, 
         login=login, currency=acct.currency, balance=st.balance, credit=st.credit, floating=st.floating,
         swap=st.swap, equity=st.equity, margin=st.margin, free_margin=st.free_margin,
         margin_level=st.margin_level, complete=st.complete, margin_call=acct.margin_call_active,
