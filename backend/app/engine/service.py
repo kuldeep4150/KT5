@@ -688,7 +688,17 @@ class TradingEngine:
                 return Estimate(symbol, None, False, MarginCheck(error=("PRICE_STALE", "no price")))
             live, ref_bid, ref_ask = False, last.bid, last.ask
         fill = price if order_type in PENDING and price is not None else open_price(side, ref_bid, ref_ask)
-        return Estimate(symbol, fill, live, await self._check_margin(s, ctx, side, volume, fill))
+        checked = await self._check_margin(s, ctx, side, volume, fill)
+        if checked.margin is not None and checked.free_margin is not None:
+            # the tradable fund includes the wallet (deposit + credit): trades draw from it by themselves
+            usd = await wallets.available_usd(s, ctx.acct.user_id)
+            extra = q_money(usd if ctx.acct.currency.value == "USD" else usd * 100)
+            free = checked.free_margin + extra
+            error = checked.error
+            if error is not None and error[0] == "NOT_ENOUGH_MONEY" and free - checked.margin - (checked.commission or ZERO) >= 0:
+                error = None
+            checked = replace(checked, free_margin=free, error=error)
+        return Estimate(symbol, fill, live, checked)
 
     # ================================================================ worker entry points
     async def trigger_pending(self, s: AsyncSession, *, order_ticket: int,

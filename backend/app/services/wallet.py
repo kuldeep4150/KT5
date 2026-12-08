@@ -176,6 +176,14 @@ async def transfer(s: AsyncSession, *, user_id: uuid.UUID, login: int, amount_us
         description=f"{'From' if to_account else 'To'} main wallet {wallet.number}")
 
 
+async def available_usd(s: AsyncSession, user_id: uuid.UUID) -> Decimal:
+    """Deposit + credit in the user's wallet, read-only (never creates the wallet)."""
+    number = await s.scalar(select(Wallet.number).where(Wallet.user_id == user_id))
+    if number is None:
+        return ZERO
+    return await balance(s, number) + await credit_balance(s, number)
+
+
 def _no_state(_acct: TradingAccount):  # an account with no open positions never needs its state valued
     raise ApiError(409, "STATE_NOT_NEEDED", "no open positions to value")
 

@@ -156,7 +156,7 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
             </label>
           )}
         </div>
-        {!volumeOk && <p className="text-down">Volume must be {spec.volume_min}–{spec.volume_max} in steps of {spec.volume_step}.</p>}
+        {!volumeOk && <p className="text-down">Max {spec.volume_max}</p>}
 
         <div className="grid grid-cols-2 gap-2">
           {([["Stop Loss", sl, setSl], ["Take Profit", tp, setTp]] as const).map(([label, v, setV]) => (
@@ -192,7 +192,7 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
             </div>
             <div className="flex gap-2">
               <dt className="text-muted">Available</dt>
-              <dd className="font-semibold text-up">{cash.text(state?.free_margin)} {cash.unit}</dd>
+              <dd className="font-semibold text-up">{cash.text(est?.free_margin ?? state?.free_margin)} {cash.unit}</dd>
             </div>
           </dl>
           <div className="flex gap-2">
