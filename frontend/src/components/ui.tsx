@@ -1,14 +1,32 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { D, isNum } from "../lib/num";
 
+/** A window over the page. Drag it by its title bar to move it out of the way (it never leaves the screen). */
 export function Modal({ title, onClose, children, width = "max-w-md" }: {
   title: string; onClose(): void; children: ReactNode; width?: string;
 }) {
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const grab = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  const limit = (v: number, span: number) => Math.max(-span, Math.min(span, v));
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
+        style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}
         className={`max-h-full w-full ${width} overflow-auto rounded border border-line bg-panel shadow-2xl`}>
-        <div className="flex items-center justify-between border-b border-line px-3 py-2">
+        <div className="flex cursor-move touch-none select-none items-center justify-between border-b border-line px-3 py-2"
+          title="Drag to move this window"
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest("button")) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            grab.current = { px: e.clientX, py: e.clientY, x: pos.x, y: pos.y };
+          }}
+          onPointerMove={(e) => {
+            const g = grab.current;
+            if (!g) return;
+            setPos({ x: limit(g.x + e.clientX - g.px, window.innerWidth), y: limit(g.y + e.clientY - g.py, window.innerHeight) });
+          }}
+          onPointerUp={() => { grab.current = null; }}
+          onPointerCancel={() => { grab.current = null; }}>
           <h2 className="text-sm font-semibold">{title}</h2>
           <button className="px-2 text-muted hover:text-ink" aria-label="Close dialog" onClick={onClose}>✕</button>
         </div>
