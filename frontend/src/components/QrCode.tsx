@@ -1,4 +1,4 @@
-import { qrMatrix } from "../lib/qr";
+import { qrMatrix } from "../lib/qrEncode";
 
 /** A scannable QR code (dark squares on white, with the quiet border scanners need). */
 export function QrCode({ text, size = 200 }: { text: string; size?: number }) {
