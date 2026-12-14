@@ -16,15 +16,24 @@ export interface TokenStore {
 
 const KEY = "kt5.session";
 
-// sessionStorage: survives reload, dies with the tab
+// localStorage: the login survives reloads, closing the tab and restarting the
+// browser. It ends when the user signs out, or when the server's refresh token
+// runs out (jwt_refresh_ttl_seconds, 30 days) or the account is suspended.
+// A login left in the old per-tab storage is moved over once.
 export const browserStore: TokenStore = {
   load() {
-    try { return JSON.parse(sessionStorage.getItem(KEY) ?? "null"); } catch { return null; }
+    try {
+      const now = localStorage.getItem(KEY);
+      if (now) return JSON.parse(now);
+      const old = sessionStorage.getItem(KEY);
+      if (old) { localStorage.setItem(KEY, old); sessionStorage.removeItem(KEY); return JSON.parse(old); }
+      return null;
+    } catch { return null; }
   },
   save(t) {
     try {
-      if (t) sessionStorage.setItem(KEY, JSON.stringify(t));
-      else sessionStorage.removeItem(KEY);
+      if (t) localStorage.setItem(KEY, JSON.stringify(t));
+      else { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); }
     } catch { /* storage blocked: session lasts until reload */ }
   },
 };
