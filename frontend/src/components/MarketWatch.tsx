@@ -9,7 +9,6 @@ import { useWatch } from "../store/watch";
 import Featured from "./Featured";
 import { Icon } from "./Icon";
 
-const flash = (d: number) => (d > 0 ? "flash-up" : d < 0 ? "flash-down" : "");
 const tone = (d: number) => (d > 0 ? "text-up" : d < 0 ? "text-down" : "text-ink");
 
 // One steady element per price: the flash is restarted by script, so nothing is
@@ -50,7 +49,7 @@ export default function MarketWatch() {
           {editing ? "Done" : "Edit"}
         </button>
       </div>
-      <ul className="min-h-0 flex-1 overflow-auto" aria-label="Market Watch">
+      <ul className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" aria-label="Market Watch">
         {shown.map((s, i) => <Row key={s} symbol={s} editing={editing && !search}
           pin={search ? (inList.includes(s) ? "in" : () => add(active, s)) : undefined} listName={LISTS[active]}
           first={i === 0} last={i === shown.length - 1}
@@ -135,7 +134,7 @@ function Row({ symbol: s, editing, first, last, dnd, pin, listName }: {
             : <span className="ml-1 rounded bg-warn/20 px-1 text-[10px] text-warn">{q.st}</span>)}
           <div className="truncate text-[11px] text-muted">{spec?.description}</div>
         </div>
-        <div className="shrink-0 text-right">
+        <div className="shrink-0 text-right tabular-nums">
           {phone ? (
             // one tap on a price opens the order with that side already chosen
             <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
