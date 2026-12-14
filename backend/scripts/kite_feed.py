@@ -57,6 +57,13 @@ FUTURES = {
     "GOLD-I": ("MCX", "GOLD"),
     "GOLDM-I": ("MCX", "GOLDM"),
     "SILVER-I": ("MCX", "SILVER"),
+    "SILVERM-I": ("MCX", "SILVERM"),
+    "CRUDEOIL-I": ("MCX", "CRUDEOIL"),
+    "CRUDEOILM-I": ("MCX", "CRUDEOILM"),
+    "NATURALGAS-I": ("MCX", "NATURALGAS"),
+    "COPPER-I": ("MCX", "COPPER"),
+    "ALUMINIUM-I": ("MCX", "ALUMINIUM"),
+    "SENSEX-I": ("BFO", "SENSEX"),
 }
 
 
