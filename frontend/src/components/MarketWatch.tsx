@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { closedNow } from "../lib/hours";
 import { useIsMobile } from "../mobile/useIsMobile";
 import { dayChange, LISTS, members, visibleSymbols } from "../lib/watch";
@@ -11,6 +11,21 @@ import { Icon } from "./Icon";
 
 const flash = (d: number) => (d > 0 ? "flash-up" : d < 0 ? "flash-down" : "");
 const tone = (d: number) => (d > 0 ? "text-up" : d < 0 ? "text-down" : "text-ink");
+
+// One steady element per price: the flash is restarted by script, so nothing is
+// added or removed in the page while prices tick (browser translators and
+// extensions leave old numbers behind when nodes are swapped).
+function Price({ v, d, live }: { v: string | undefined; d: number; live: boolean }) {
+  const el = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const n = el.current;
+    if (!n || !live || !d) return;
+    n.classList.remove("flash-up", "flash-down");
+    void n.offsetWidth;
+    n.classList.add(d > 0 ? "flash-up" : "flash-down");
+  }, [v, d, live]);
+  return <span ref={el} translate="no" className={`rounded px-0.5 ${live ? tone(d) : "text-muted"}`}>{v ?? "—"}</span>;
+}
 
 export default function MarketWatch() {
   const symbols = useMarket((s) => s.symbols);
@@ -95,10 +110,7 @@ function Row({ symbol: s, editing, first, last, dnd, pin, listName }: {
   const live = q?.st === "OK";
   const shut = !live && closedNow(spec, Date.now());
   const change = dayChange(q?.b, ref, spec?.digits ?? 5);
-  const price = (v: string | undefined, d: number) => (
-    // the key restarts the flash animation on every change
-    <span key={v} className={`rounded px-0.5 ${live ? `${tone(d)} ${flash(d)}` : "text-muted"}`}>{v ?? "—"}</span>
-  );
+  const price = (v: string | undefined, d: number) => <Price v={v} d={d} live={live} />;
 
   return (
     <li data-symbol={s} onClick={() => select(s)} onDoubleClick={() => openOrder(s)} aria-current={selected || undefined}
