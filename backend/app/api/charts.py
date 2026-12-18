@@ -21,10 +21,12 @@ _MINUTES = {Timeframe.M1: 1, Timeframe.M5: 5, Timeframe.M15: 15, Timeframe.M30: 
 _MAX_EPOCH = 4_102_444_800  # 2100-01-01
 _MAX_M1_ROWS = 1_500_000  # about four years of trading minutes: bounds one request's work
 # whitelisted SQL per timeframe (never interpolate user input)
-_BUCKET = {tf: f"date_bin(interval '{m} minutes', open_time, TIMESTAMPTZ '1970-01-01')"
+# the origin names UTC on purpose: a bare '1970-01-01' follows the database server's time zone
+# (Asia/Calcutta on this VPS), which moved every daily bar to start at 18:30 UTC
+_BUCKET = {tf: f"date_bin(interval '{m} minutes', open_time, TIMESTAMPTZ '1970-01-01 00:00:00+00')"
            for tf, m in _MINUTES.items() if tf not in (Timeframe.W1, Timeframe.MN)}
-_BUCKET[Timeframe.W1] = "date_trunc('week', open_time)"
-_BUCKET[Timeframe.MN] = "date_trunc('month', open_time)"
+_BUCKET[Timeframe.W1] = "date_trunc('week', open_time AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+_BUCKET[Timeframe.MN] = "date_trunc('month', open_time AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
 
 
 def _market(request: Request):
