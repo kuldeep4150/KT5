@@ -70,6 +70,8 @@ async def work() -> int:
         async with engine.begin() as c:
             for t in GUARDED:
                 await c.exec_driver_sql(f"ALTER TABLE {t} DISABLE TRIGGER USER")
+            # orders and positions point at each other: cut one direction first
+            await c.exec_driver_sql("UPDATE orders SET position_ticket = NULL")
             for t in DELETE:
                 await c.exec_driver_sql(f"DELETE FROM {t}")
             await c.exec_driver_sql("UPDATE trading_accounts SET balance = 0, credit = 0")
