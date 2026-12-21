@@ -9,6 +9,8 @@ import { useTradeError } from "./tradeError";
 
 interface TradingState {
   accounts: Account[];
+  accountsLoaded: boolean; // the list came back from the server at least once
+  accountError: string | null; // why opening an account failed
   login: number | null;
   state: AccountState | null;
   positions: Position[];
@@ -90,6 +92,8 @@ export const useTrading = create<TradingState>((set, get) => {
 
   return {
     accounts: [],
+    accountsLoaded: false,
+    accountError: null,
     login: null,
     ...empty,
     online: true,
@@ -97,12 +101,13 @@ export const useTrading = create<TradingState>((set, get) => {
 
     async loadAccounts() {
       const accounts = await api.get<Account[]>("/api/v1/accounts");
-      set({ accounts });
+      set({ accounts, accountsLoaded: true });
       const current = get().login;
       if (!accounts.some((a) => a.login === current) && accounts.length) get().switchAccount(accounts[0].login);
     },
 
     async openAccount(type) {
+      set({ accountError: null });
       try {
         const a = await api.post<Account>("/api/v1/accounts", { account_type: type });
         journal("ok", "Account", `opened ${type} account ${a.login}`);
@@ -110,6 +115,7 @@ export const useTrading = create<TradingState>((set, get) => {
         get().switchAccount(a.login);
       } catch (e) {
         journal("error", "Account", why(e));
+        set({ accountError: why(e) });
       }
     },
 
@@ -190,6 +196,6 @@ export const useTrading = create<TradingState>((set, get) => {
         () => `order #${ticket} cancelled`);
     },
 
-    reset: () => set({ accounts: [], login: null, ...empty, online: true, busy: {} }),
+    reset: () => set({ accounts: [], accountsLoaded: false, accountError: null, login: null, ...empty, online: true, busy: {} }),
   };
 });
