@@ -1,3 +1,4 @@
+import OpenAccount from "./components/OpenAccount";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api/client";
 import type { Spec } from "./api/types";
@@ -70,6 +71,8 @@ function SignedIn() {
 function Terminal() {
   const mobile = useIsMobile();
   const login = useTrading((s) => s.login);
+  const accounts = useTrading((s) => s.accounts);
+  const accountsLoaded = useTrading((s) => s.accountsLoaded);
   const page = useUi((s) => s.page);
   const { watch, tools } = useLayout();
   useNoticePolling();
@@ -134,6 +137,16 @@ function Terminal() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // a new client has no trading account yet: that is the first thing to do
+  if (accountsLoaded && accounts.length === 0) {
+    return (
+      <>
+        <OpenAccount />
+        <Toasts />
+      </>
+    );
+  }
 
   if (mobile) {
     return (
