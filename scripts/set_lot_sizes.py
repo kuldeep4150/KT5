@@ -29,13 +29,13 @@ FUTURES = {
     "SENSEX": ("BFO", "SENSEX", None),
     "GOLD": ("MCX", "GOLD", Decimal(100)),
     "GOLDM": ("MCX", "GOLDM", Decimal(10)),
-    "SILVER": ("MCX", "SILVER", None),
-    "SILVERM": ("MCX", "SILVERM", None),
-    "CRUDEOIL": ("MCX", "CRUDEOIL", None),
-    "CRUDEOILM": ("MCX", "CRUDEOILM", None),
-    "NATURALGAS": ("MCX", "NATURALGAS", None),
-    "COPPER": ("MCX", "COPPER", None),
-    "ALUMINIUM": ("MCX", "ALUMINIUM", None),
+    "SILVER": ("MCX", "SILVER", Decimal(30)),
+    "SILVERM": ("MCX", "SILVERM", Decimal(5)),
+    "CRUDEOIL": ("MCX", "CRUDEOIL", Decimal(100)),
+    "CRUDEOILM": ("MCX", "CRUDEOILM", Decimal(10)),
+    "NATURALGAS": ("MCX", "NATURALGAS", Decimal(1250)),
+    "COPPER": ("MCX", "COPPER", Decimal(2500)),
+    "ALUMINIUM": ("MCX", "ALUMINIUM", Decimal(5000)),
 }
 
 
@@ -102,7 +102,7 @@ def main() -> int:
         c = min(futs, key=lambda i: i["expiry"])
         lot = Decimal(str(c["lot_size"]))
         plan[sym] = fixed if fixed is not None else lot
-        print(f"  {sym}: {c['tradingsymbol']} lot size {lot}" + (f" (priced per 10 g, so KT5 uses {fixed})" if fixed else ""))
+        print(f"  {sym}: {c['tradingsymbol']} lot size {lot}" + (f" (MCX contract size, KT5 uses {fixed})" if fixed else ""))
     if not plan:
         print("Nothing to change.")
         return 1
