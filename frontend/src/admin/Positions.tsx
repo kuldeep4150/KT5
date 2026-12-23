@@ -1,7 +1,8 @@
 /* Every client's open positions on one page: one row per position, with the client and account figures in line. */
 import { useMemo, useState } from "react";
+import { api } from "../api/client";
 import { D, money, signClass } from "../lib/num";
-import { ErrorText, useLoad, when } from "./common";
+import { ErrorText, useLoad, when, why } from "./common";
 
 interface Row {
   ticket: number; login: number; name: string; email: string; group: string; currency: string; leverage: number;
@@ -11,10 +12,18 @@ interface Row {
 }
 
 const HEAD = ["Ticket", "Account", "Client", "Email", "Group", "Symbol", "Side", "Lots", "Open price", "Current", "S/L", "T/P",
-  "Profit", "Swap", "Commission", "Margin", "Opened (UTC)", "Balance", "Credit", "Equity", "Free margin", "Margin level", "Leverage", "Currency"];
+  "Profit", "Swap", "Commission", "Margin", "Opened (UTC)", "Balance", "Credit", "Equity", "Free margin", "Margin level", "Leverage", "Currency", ""];
 
 export default function Positions() {
-  const { data, error } = useLoad<Row[]>("/api/v1/admin/positions", 3000);
+  const { data, error, reload } = useLoad<Row[]>("/api/v1/admin/positions", 3000);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [fail, setFail] = useState("");
+  const forceClose = async (r: Row) => {
+    if (!window.confirm(`Force close #${r.ticket} (${r.symbol}, ${r.volume} lots, account ${r.login}) at the live market price?`)) return;
+    setBusy(r.ticket); setFail("");
+    try { await api.post(`/api/v1/admin/accounts/${r.login}/positions/${r.ticket}/close`, { comment: "Force close from Positions page" }); reload(); }
+    catch (e) { setFail(why(e)); } finally { setBusy(null); }
+  };
   const [q, setQ] = useState("");
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -38,6 +47,7 @@ export default function Positions() {
         <span className="ml-auto text-muted">Updates every 3 seconds</span>
       </div>
       <ErrorText text={error} />
+      <ErrorText text={fail} />
       <div className="overflow-x-auto rounded border border-line">
         <table className="w-full border-collapse" aria-label="Open positions of all clients">
           <thead><tr>{HEAD.map((h, i) => <th key={h} className={`th ${i >= 2 && i <= 6 ? "!text-left" : ""}`}>{h}</th>)}</tr></thead>
@@ -54,6 +64,7 @@ export default function Positions() {
                 <td className="td">{when(r.opened_at)}</td><td className="td">{money(r.balance)}</td><td className="td">{money(r.credit)}</td>
                 <td className="td">{money(r.equity)}</td><td className="td">{money(r.free_margin)}</td>
                 <td className="td">{r.margin_level === null ? "—" : `${r.margin_level}%`}</td><td className="td">1:{r.leverage}</td><td className="td">{r.currency}</td>
+                <td className="td"><button className="btn py-0" disabled={busy === r.ticket} aria-label={`Force close ${r.ticket}`} onClick={() => forceClose(r)}>Force close</button></td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={HEAD.length} className="p-3 text-center text-muted">No open positions</td></tr>}
