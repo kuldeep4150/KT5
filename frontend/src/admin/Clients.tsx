@@ -39,10 +39,10 @@ export default function Clients({ writer, role }: { writer: boolean; role: strin
         <ErrorText text={accounts.error || users.error} />
         {view === "ids" ? <AdminIds writer={writer} boss={role === "SUPERADMIN"} /> : <div className="max-h-72 overflow-auto">
           {view === "accounts" ? (
-            <Table label="Accounts" head={["Account", "Client", "Referred by", "Group", "Balance", "Credit", "Status", ""]} empty={accounts.data?.length === 0}>
+            <Table label="Accounts" head={["Account", "Name", "Client", "Referred by", "Group", "Balance", "Credit", "Status", ""]} empty={accounts.data?.length === 0}>
               {accounts.data?.map((a) => (
                 <tr key={a.login} className={a.login === login ? "bg-raised" : "hover:bg-raised/60"}>
-                  <td className="td">{a.login}</td><td className="td">{a.email}</td>
+                  <td className="td">{a.login}</td><td className="td">{a.name}</td><td className="td">{a.email}</td>
                   <td className="td">{a.referred_by ? `${a.referred_by} (${a.referred_by_code})` : "—"}</td><td className="td">{a.group}</td>
                   <td className="td">{money(a.balance)} {a.currency}</td><td className="td">{money(a.credit)}</td>
                   <td className="td">{a.status}{a.trade_allowed ? "" : " · no trading"}{a.margin_call ? " · MARGIN CALL" : ""}</td>
