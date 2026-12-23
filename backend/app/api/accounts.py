@@ -21,6 +21,8 @@ def account_out(a: TradingAccount, group: str) -> AccountOut:
 
 @router.post("", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
 async def create(body: OpenAccountIn, request: Request, user: User = Depends(current_user)) -> AccountOut:
+    if body.account_type != "STANDARD":
+        raise ApiError(400, "ACCOUNT_TYPE_UNAVAILABLE", "Only Standard accounts can be opened.")
     async with transaction(request) as s:
         acct = await open_account(s, user=user, account_type=body.account_type, leverage=body.leverage,
                                   ip=client_ip(request))

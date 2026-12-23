@@ -51,9 +51,9 @@ export default function Profile() {
             {!accounts.length && <li className="text-muted">No account yet</li>}
           </ul>
           <div className="mt-3 flex gap-2">
-            {(["STANDARD", "CENT"] as const).filter((t) => !accounts.some((a) => a.account_type === t)).map((t) => (
-              <button key={t} className="btn" onClick={() => openAccount(t)}>Open {t === "CENT" ? "Cent" : "Standard"} account</button>
-            ))}
+            {!accounts.some((a) => a.account_type === "STANDARD") && (
+              <button className="btn" onClick={() => openAccount("STANDARD")}>Open Standard account</button>
+            )}
           </div>
         </Card>
 

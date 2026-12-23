@@ -51,7 +51,6 @@ export default function MobileSettings() {
           {account && <p className="text-muted">Group {account.group} · leverage 1:{account.leverage} · {account.trade_allowed ? "trading allowed" : "trading disabled"}</p>}
           <div className="flex gap-2">
             <ConfirmButton label="New Standard account" armed="Tap again to open" onConfirm={() => void openAccount("STANDARD")} />
-            <ConfirmButton label="New Cent account" armed="Tap again to open" onConfirm={() => void openAccount("CENT")} />
           </div>
         </Card>
       </Section>

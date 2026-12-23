@@ -52,7 +52,6 @@ export default function TopBar() {
       {accounts.length === 0 && (
         <>
           <button className="btn" onClick={() => openAccount("STANDARD")}>Open Standard</button>
-          <button className="btn" onClick={() => openAccount("CENT")}>Open Cent</button>
         </>
       )}
       {state?.margin_call && (

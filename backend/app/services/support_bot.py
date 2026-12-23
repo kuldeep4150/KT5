@@ -46,8 +46,7 @@ _TOPICS: tuple[tuple[tuple[str, ...], str], ...] = (
      "transfer: any account you trade in uses your wallet money by itself, and it returns to the wallet when you have "
      "no open trades. Withdrawals are paid only from the wallet."),
     (("cent", "standard", "account type", "open account", "new account", "usc"),
-     "There are two account types. A Standard account is in USD. A Cent account is in USC (100 USC = 1 USD), and "
-     "1 cent lot equals 0.01 standard lot, so trades are much smaller. You can open one from Profile."),
+     "You trade in a Standard account, which is in USD. You can open it from Profile if you do not have one yet."),
     (("commission", "charge", "fee", "swap", "overnight", "spread", "cost"),
      "The costs are the spread, any commission charged when a trade is opened, and swap for positions held "
      "overnight. The order window shows the margin and commission before you send an order, and your history "
@@ -79,7 +78,7 @@ _TOPICS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("thank", "thanks", "ok", "okay"), "You're welcome. Ask me anything else."),
 )
 
-QUESTIONS = ("How do I add funds?", "How do I withdraw?", "What is a Cent account?", "What charges apply?",
+QUESTIONS = ("How do I add funds?", "How do I withdraw?", "How do I open an account?", "What charges apply?",
              "How do I set a stop loss?")
 
 
