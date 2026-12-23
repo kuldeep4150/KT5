@@ -24,6 +24,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+ZERO = "--zero" in sys.argv   # also set every balance and credit to zero
+
 # tables whose triggers stop deletes / direct balance changes (migration 0001)
 GUARDED = ("journal_entries", "journal_lines", "deals", "position_events", "risk_events", "audit_log",
            "swap_charges", "trading_accounts")
@@ -55,11 +57,19 @@ async def work() -> int:
                 "FROM wallets w JOIN ledger_accounts la ON la.wallet_number = w.number "
                 "JOIN v_ledger_account_balances b ON b.id = la.id GROUP BY w.number ORDER BY w.number"))).all()
             counts = {t: await c.scalar(text(f"SELECT count(*) FROM {t}")) for t in DELETE}
-        print("\nKEPT (re-posted as one opening entry each):")
-        print(f"  {len(accounts)} trading accounts: " + ", ".join(
-            f"{a.login} {a.balance} + credit {a.credit} {a.currency}" for a in accounts if a.balance or a.credit) or "none")
-        print(f"  {len(wallets)} wallets: " + ", ".join(
-            f"#{w.number} deposit {w.deposit} + credit {w.credit} USD" for w in wallets if w.deposit or w.credit))
+        if ZERO:
+            print("\nALL FUNDS WILL BE SET TO ZERO. Clients (logins, profiles, accounts, wallets) stay.")
+            print("Money being wiped:")
+            print(f"  accounts: " + (", ".join(f"{a.login} {a.balance} + credit {a.credit} {a.currency}"
+                                              for a in accounts if a.balance or a.credit) or "none"))
+            print(f"  wallets: " + (", ".join(f"#{w.number} deposit {w.deposit} + credit {w.credit} USD"
+                                             for w in wallets if w.deposit or w.credit) or "none"))
+        if not ZERO:
+            print("\nKEPT (re-posted as one opening entry each):")
+            print(f"  {len(accounts)} trading accounts: " + ", ".join(
+                f"{a.login} {a.balance} + credit {a.credit} {a.currency}" for a in accounts if a.balance or a.credit) or "none")
+            print(f"  {len(wallets)} wallets: " + ", ".join(
+                f"#{w.number} deposit {w.deposit} + credit {w.credit} USD" for w in wallets if w.deposit or w.credit))
         print("\nTO BE DELETED (rows):")
         for t, n in counts.items():
             print(f"  {t}: {n}")
@@ -103,7 +113,7 @@ async def work() -> int:
                         "VALUES (:e, :l, :c, :d, :cr)"),
                         {"e": entry, "l": ledger_id, "c": currency, "d": debit, "cr": credit})
 
-            for a in accounts:
+            for a in ([] if ZERO else accounts):
                 for purpose, amount, kind, house_purpose in (
                         ("CLIENT_BALANCE", a.balance, "ADJUSTMENT", "HOUSE_CASH"),
                         ("CLIENT_CREDIT", a.credit, "CREDIT_IN", "HOUSE_CREDIT_FACILITY")):
@@ -114,7 +124,7 @@ async def work() -> int:
                         {"l": a.login, "p": purpose})
                     await post(kind, f"opening:{a.login}:{purpose}", a.login,
                                await house(house_purpose, a.currency), mine, a.currency, Decimal(amount))
-            for w in wallets:
+            for w in ([] if ZERO else wallets):
                 for purpose, amount, kind, house_purpose in (
                         ("CLIENT_WALLET", w.deposit, "DEPOSIT", "HOUSE_CASH"),
                         ("WALLET_CREDIT", w.credit, "CREDIT_IN", "HOUSE_CREDIT_FACILITY")):
@@ -134,10 +144,15 @@ async def work() -> int:
                 "COALESCE(SUM(CASE WHEN la.purpose = 'WALLET_CREDIT' THEN b.balance END), 0) AS credit "
                 "FROM ledger_accounts la JOIN v_ledger_account_balances b ON b.id = la.id "
                 "WHERE la.wallet_number IS NOT NULL GROUP BY la.wallet_number ORDER BY la.wallet_number"))).all()
-        same = ([(a.login, a.balance, a.credit) for a in accounts] == [(r.login, r.balance, r.credit) for r in now]
-                and [(w.number, w.deposit, w.credit) for w in wallets] == [(r.number, r.deposit, r.credit) for r in wal]
-                and drift == 0)
-        print("\nSUCCESS: history deleted, every balance is the same as before." if same else
+        if ZERO:
+            same = (all(not r.balance and not r.credit for r in now)
+                    and all(not r.deposit and not r.credit for r in wal) and drift == 0)
+        else:
+            same = ([(a.login, a.balance, a.credit) for a in accounts] == [(r.login, r.balance, r.credit) for r in now]
+                    and [(w.number, w.deposit, w.credit) for w in wallets] == [(r.number, r.deposit, r.credit) for r in wal]
+                    and drift == 0)
+        print(("\nSUCCESS: history deleted, every balance is zero, clients kept." if ZERO else
+               "\nSUCCESS: history deleted, every balance is the same as before.") if same else
               "\nWARNING: the balances after the clean-up do not match the ones before. Do not use the "
               "platform; send me the lines above.")
         return 0 if same else 2
@@ -161,7 +176,8 @@ def main() -> int:
     for name, close in ((db.TASK, db.CLOSE_WEB), (db.SERVER_TASK, db.CLOSE_SERVER)):
         db.powershell("Stop-ScheduledTask -TaskName $env:T_NAME -ErrorAction SilentlyContinue; " + close, T_NAME=name)
     time.sleep(3)
-    code = subprocess.call([str(db.VENV / "python.exe"), str(Path(__file__).resolve()), "--run"],
+    code = subprocess.call([str(db.VENV / "python.exe"), str(Path(__file__).resolve()), "--run"]
+                           + (["--zero"] if ZERO else []),
                            cwd=db.ROOT / "backend", env=db.owner_env(saved))
     print("Starting the KT5 programs again...")
     db.restart_everything()
