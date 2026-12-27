@@ -119,7 +119,7 @@ async def search_accounts(request: Request, q: str = Query(default="", max_lengt
     """By account number, email or name (matched literally)."""
     referrer = aliased(User)
     stmt = (select(TradingAccount, User.email, User.full_name, AccountGroup.name,
-                   referrer.full_name, referrer.referral_code)
+                   referrer.full_name, referrer.referral_code, referrer.client_id)
             .join(User, User.id == TradingAccount.user_id)
             .join(AccountGroup, AccountGroup.id == TradingAccount.group_id)
             .outerjoin(referrer, referrer.id == User.referred_by_id))
@@ -135,8 +135,8 @@ async def search_accounts(request: Request, q: str = Query(default="", max_lengt
     return [{"login": a.login, "email": email, "name": name, "group": group, "currency": a.currency.value,
              "balance": str(a.balance), "credit": str(a.credit), "status": a.status.value,
              "trade_allowed": a.trade_allowed, "margin_call": a.margin_call_active,
-             "referred_by": ref_name, "referred_by_code": ref_code}
-            for a, email, name, group, ref_name, ref_code in rows]
+             "referred_by": ref_name, "referred_by_code": ref_code, "referred_by_client_id": ref_client_id}
+            for a, email, name, group, ref_name, ref_code, ref_client_id in rows]
 
 
 @router.get("/accounts/{login}")

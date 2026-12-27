@@ -7,7 +7,7 @@ import AdminIds from "./AdminIds";
 import { Card, Confirm, ErrorText, FormFields, Table, when, why, useLoad } from "./common";
 import { diff, MONEY_UNKNOWN, outcomeUnknown, toValues, type Field } from "./forms";
 
-interface Row { login: number; email: string; name: string; group: string; currency: string; balance: string; credit: string; status: string; trade_allowed: boolean; margin_call: boolean; referred_by: string | null; referred_by_code: string | null }
+interface Row { login: number; email: string; name: string; group: string; currency: string; balance: string; credit: string; status: string; trade_allowed: boolean; margin_call: boolean; referred_by: string | null; referred_by_code: string | null; referred_by_client_id: number | null }
 interface Detail {
   login: number; currency: string; group: string; leverage: number; max_leverage: number; status: string; trade_allowed: boolean; own_account: boolean;
   commission_per_lot: string | null; group_commission_per_lot: string;
@@ -44,7 +44,7 @@ export default function Clients({ writer, role }: { writer: boolean; role: strin
               {accounts.data?.map((a) => (
                 <tr key={a.login} className={a.login === login ? "bg-raised" : "hover:bg-raised/60"}>
                   <td className="td">{a.login}</td><td className="td">{a.name}</td><td className="td">{a.email}</td>
-                  <td className="td">{a.referred_by ? `${a.referred_by} (${a.referred_by_code})` : "—"}</td><td className="td">{a.group}</td>
+                  <td className="td">{a.referred_by ? `${a.referred_by} (${a.referred_by_client_id ?? a.referred_by_code})` : "—"}</td><td className="td">{a.group}</td>
                   <td className="td">{cashText(a.balance, a.currency, true)} INR</td><td className="td">{cashText(a.credit, a.currency, true)}</td>
                   <td className="td">{a.status}{a.trade_allowed ? "" : " · no trading"}{a.margin_call ? " · MARGIN CALL" : ""}</td>
                   <td className="td"><button className="btn py-0" aria-label={`Open account ${a.login}`} onClick={() => setLogin(a.login)}>Open</button></td>
