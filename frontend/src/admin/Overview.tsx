@@ -1,4 +1,7 @@
+import { rupees, shown } from "../lib/currency";
 import { money, signClass } from "../lib/num";
+
+const cash = (v: string, currency: string) => money(shown(v, currency, true));
 import { Card, ErrorText, Table, when, useLoad } from "./common";
 
 interface Over {
@@ -31,20 +34,20 @@ export default function Overview() {
           <div className="mb-3 grid gap-3 lg:grid-cols-[1fr_2fr]">
             <section aria-label="Running profit and loss" className="rounded border border-line bg-panel px-4 py-3">
               <div className="text-muted">Running profit / loss of clients (open trades)</div>
-              <b className={`text-2xl ${signClass(p.running.clients)}`}>{p.running.available ? `${money(p.running.clients)} USD` : "—"}</b>
-              <div className="mt-1 text-muted">House side: <b className={signClass(p.running.house)}>{p.running.available ? `${money(p.running.house)} USD` : "—"}</b></div>
+              <b className={`text-2xl ${signClass(p.running.clients)}`}>{p.running.available ? `${rupees(p.running.clients)} INR` : "—"}</b>
+              <div className="mt-1 text-muted">House side: <b className={signClass(p.running.house)}>{p.running.available ? `${rupees(p.running.house)} INR` : "—"}</b></div>
               <div className="mt-1 text-muted">{p.running.winning_accounts} accounts in profit · {p.running.losing_accounts} in loss</div>
             </section>
-            <Card title="Total profit / loss of clients (closed trades, USD)">
+            <Card title="Total profit / loss of clients (closed trades, INR)">
               <Table label="Realized results" head={["Period", "Client profit", "Swap", "Commission", "Client net", "House result"]}>
                 {p.realized.map((r) => (
                   <tr key={r.period}><td className="td">{PERIOD[r.period] ?? r.period}</td>
-                    <td className={`td ${signClass(r.profit)}`}>{money(r.profit)}</td><td className={`td ${signClass(r.swap)}`}>{money(r.swap)}</td>
-                    <td className="td">{money(r.commission)}</td><td className={`td font-bold ${signClass(r.client_net)}`}>{money(r.client_net)}</td>
-                    <td className={`td font-bold ${signClass(r.house_result)}`}>{money(r.house_result)}</td></tr>
+                    <td className={`td ${signClass(r.profit)}`}>{rupees(r.profit)}</td><td className={`td ${signClass(r.swap)}`}>{rupees(r.swap)}</td>
+                    <td className="td">{rupees(r.commission)}</td><td className={`td font-bold ${signClass(r.client_net)}`}>{rupees(r.client_net)}</td>
+                    <td className={`td font-bold ${signClass(r.house_result)}`}>{rupees(r.house_result)}</td></tr>
                 ))}
               </Table>
-              <p className="mt-1 text-[11px] text-muted">Client net = profit + swap − commission. House result is the opposite: what clients lose, the house keeps. Cent accounts are added as 100 cents = 1 USD.</p>
+              <p className="mt-1 text-[11px] text-muted">Client net = profit + swap − commission. House result is the opposite: what clients lose, the house keeps. Shown in rupees at 1 USD = ₹100.</p>
             </Card>
           </div>
         )}
@@ -62,14 +65,14 @@ export default function Overview() {
       </div>
       <Card title="Client funds">
         <Table label="Client funds" head={["Currency", "Balances", "Credit"]} empty={d?.client_funds.length === 0}>
-          {d?.client_funds.map((c) => <tr key={c.currency}><td className="td">{c.currency}</td><td className="td">{money(c.balance)}</td><td className="td">{money(c.credit)}</td></tr>)}
+          {d?.client_funds.map((c) => <tr key={c.currency}><td className="td">INR</td><td className="td">{cash(c.balance, c.currency)}</td><td className="td">{cash(c.credit, c.currency)}</td></tr>)}
         </Table>
       </Card>
       <Card title="House ledger">
         <Table label="House ledger" head={["Account", "Currency", "Kind", "Balance"]}>
           {d?.house.filter((h) => Number(h.balance) !== 0).map((h) => (
-            <tr key={h.currency + h.purpose}><td className="td">{h.purpose.replace("HOUSE_", "")}</td><td className="td">{h.currency}</td>
-              <td className="td text-muted">{h.kind}</td><td className={`td ${signClass(h.balance)}`}>{money(h.balance)}</td></tr>
+            <tr key={h.currency + h.purpose}><td className="td">{h.purpose.replace("HOUSE_", "")}</td><td className="td">INR</td>
+              <td className="td text-muted">{h.kind}</td><td className={`td ${signClass(h.balance)}`}>{cash(h.balance, h.currency)}</td></tr>
           ))}
         </Table>
       </Card>
@@ -77,7 +80,7 @@ export default function Overview() {
         <Table label="Accounts at risk" head={["Account", "Group", "Equity", "Margin", "Level"]} empty={risk.data?.length === 0}>
           {risk.data?.map((r) => (
             <tr key={r.login} className={r.margin_call_active ? "bg-warn/10" : ""}><td className="td">{r.login}</td><td className="td">{r.group}</td>
-              <td className="td">{money(r.equity)}</td><td className="td">{money(r.margin)}</td>
+              <td className="td">{cash(r.equity, r.currency)}</td><td className="td">{cash(r.margin, r.currency)}</td>
               <td className={`td ${r.margin_call_active ? "font-bold text-warn" : ""}`}>{r.margin_level ? `${r.margin_level}%` : "—"}</td></tr>
           ))}
         </Table>

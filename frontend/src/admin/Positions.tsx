@@ -1,6 +1,7 @@
 /* Every client's open positions on one page: one row per position, with the client and account figures in line. */
 import { useMemo, useState } from "react";
 import { api } from "../api/client";
+import { shown } from "../lib/currency";
 import { D, money, signClass } from "../lib/num";
 import { ErrorText, useLoad, when, why } from "./common";
 
@@ -10,6 +11,8 @@ interface Row {
   sl: string | null; tp: string | null; profit: string | null; swap: string; commission: string; margin: string;
   opened_at: string; balance: string; credit: string; equity: string; free_margin: string; margin_level: string | null;
 }
+
+const rs = (v: string | null | undefined, c: string) => money(shown(v, c, true));
 
 const HEAD = ["Ticket", "Account", "Client", "Email", "Group", "Symbol", "Side", "Lots", "Open price", "Current", "S/L", "T/P",
   "Profit", "Swap", "Commission", "Margin", "Opened (UTC)", "Balance", "Credit", "Equity", "Free margin", "Margin level", "Leverage", "Currency", ""];
@@ -30,9 +33,9 @@ export default function Positions() {
     return (data ?? []).filter((r) => !needle || [r.login, r.name, r.email, r.symbol, r.group, r.ticket].some((v) => String(v).toLowerCase().includes(needle)));
   }, [data, q]);
   const totals = useMemo(() => {
-    const by = new Map<string, ReturnType<typeof D>>();
-    for (const r of rows) if (r.profit !== null) by.set(r.currency, (by.get(r.currency) ?? D(0)).plus(r.profit));
-    return [...by.entries()];
+    let sum = D(0);
+    for (const r of rows) if (r.profit !== null) sum = sum.plus(shown(r.profit, r.currency, true) ?? 0);
+    return rows.length ? [["INR", sum] as const] : [];
   }, [rows]);
   const clients = new Set(rows.map((r) => r.login)).size;
 
@@ -59,11 +62,11 @@ export default function Positions() {
                 <td className={`td !text-left font-semibold ${r.side === "BUY" ? "text-buy" : "text-down"}`}>{r.side.toLowerCase()}</td>
                 <td className="td">{r.volume}</td><td className="td">{r.price_open}</td><td className="td">{r.price_current ?? "—"}</td>
                 <td className="td">{r.sl ?? "—"}</td><td className="td">{r.tp ?? "—"}</td>
-                <td className={`td font-semibold ${signClass(r.profit ?? "0")}`}>{money(r.profit)}</td>
-                <td className="td">{money(r.swap)}</td><td className="td">{money(r.commission)}</td><td className="td">{money(r.margin)}</td>
-                <td className="td">{when(r.opened_at)}</td><td className="td">{money(r.balance)}</td><td className="td">{money(r.credit)}</td>
-                <td className="td">{money(r.equity)}</td><td className="td">{money(r.free_margin)}</td>
-                <td className="td">{r.margin_level === null ? "—" : `${r.margin_level}%`}</td><td className="td">1:{r.leverage}</td><td className="td">{r.currency}</td>
+                <td className={`td font-semibold ${signClass(shown(r.profit ?? "0", r.currency, true) ?? "0")}`}>{rs(r.profit, r.currency)}</td>
+                <td className="td">{rs(r.swap, r.currency)}</td><td className="td">{rs(r.commission, r.currency)}</td><td className="td">{rs(r.margin, r.currency)}</td>
+                <td className="td">{when(r.opened_at)}</td><td className="td">{rs(r.balance, r.currency)}</td><td className="td">{rs(r.credit, r.currency)}</td>
+                <td className="td">{rs(r.equity, r.currency)}</td><td className="td">{rs(r.free_margin, r.currency)}</td>
+                <td className="td">{r.margin_level === null ? "—" : `${r.margin_level}%`}</td><td className="td">1:{r.leverage}</td><td className="td">INR</td>
                 <td className="td"><button className="btn py-0" disabled={busy === r.ticket} aria-label={`Force close ${r.ticket}`} onClick={() => forceClose(r)}>Force close</button></td>
               </tr>
             ))}

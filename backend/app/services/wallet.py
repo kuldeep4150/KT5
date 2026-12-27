@@ -84,7 +84,7 @@ async def credit_change(s: AsyncSession, *, user_id: uuid.UUID, amount_usd: Deci
 async def _need(s: AsyncSession, wallet: Wallet, usd: Decimal) -> None:
     have = await balance(s, wallet.number)
     if usd > have:
-        raise ApiError(409, "INSUFFICIENT_WALLET_FUNDS", f"the main wallet has {have} USD")
+        raise ApiError(409, "INSUFFICIENT_WALLET_FUNDS", f"the main wallet has {have * 100:.2f} INR")
 
 
 async def deposit(s: AsyncSession, *, user_id: uuid.UUID, amount_usd: Decimal | str, idempotency_key: str,

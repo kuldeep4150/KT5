@@ -1,13 +1,14 @@
 /* Back office: separate money ledgers for Standard (USD) and Cent (USC) accounts. */
 import { useState } from "react";
 import { api } from "../api/client";
+import { shown } from "../lib/currency";
 import { money, signClass } from "../lib/num";
 import { toCsv } from "../lib/reports";
 import ClientWallets from "./ClientWallets";
 import { Card, ErrorText, Table, when, why, useLoad } from "./common";
 
 type Currency = "USD" | "USC";
-const BOOKS: [Currency | "WALLET", string][] = [["USC", "Cent accounts (USC)"], ["USD", "Standard accounts (USD)"], ["WALLET", "Main wallets (USD)"]];
+const BOOKS: [Currency | "WALLET", string][] = [["USC", "Cent accounts (INR)"], ["USD", "Standard accounts (INR)"], ["WALLET", "Main wallets (INR)"]];
 const TYPES = ["DEPOSIT", "WITHDRAWAL", "TRANSFER", "TRADE_PNL", "CREDIT_IN", "CREDIT_OUT", "ADJUSTMENT",
   "REVERSAL", "NEGATIVE_BALANCE_RESET"];
 const PAGE = 200;
@@ -38,6 +39,7 @@ export default function Ledgers() {
 }
 
 function Book({ currency }: { currency: Currency }) {
+  const cash = (v: string | null | undefined) => money(shown(v, currency, true));
   const [type, setType] = useState("");
   const [q, setQ] = useState("");
   const [start, setStart] = useState("");
@@ -87,17 +89,17 @@ function Book({ currency }: { currency: Currency }) {
 
   return (
     <div className="space-y-3">
-      <Card title={`${currency} totals`}>
+      <Card title={`${currency === "USC" ? "Cent accounts" : "Standard accounts"} totals (INR)`}>
         <div className="flex flex-wrap gap-x-6 gap-y-1 p-1">
           <span><span className="text-muted">Accounts </span><b>{d?.accounts ?? "—"}</b></span>
-          <span><span className="text-muted">Balances held now </span><b>{money(d?.balance)} {currency}</b></span>
-          <span><span className="text-muted">Credit held now </span><b>{money(d?.credit)} {currency}</b></span>
+          <span><span className="text-muted">Balances held now </span><b>{cash(d?.balance)} INR</b></span>
+          <span><span className="text-muted">Credit held now </span><b>{cash(d?.credit)} INR</b></span>
         </div>
         <Table label="Totals by type" head={["Type", "Ledger", "Entries", `Total (${currency})`]} empty={d?.totals.length === 0}>
           {d?.totals.map((t) => (
             <tr key={`${t.type}-${t.ledger}`}>
               <td className="td">{label(t.type)}</td><td className="td">{t.ledger}</td><td className="td">{t.count}</td>
-              <td className={`td font-semibold ${signClass(t.amount)}`}>{money(t.amount)}</td>
+              <td className={`td font-semibold ${signClass(t.amount)}`}>{cash(t.amount)}</td>
             </tr>
           ))}
         </Table>
@@ -124,7 +126,7 @@ function Book({ currency }: { currency: Currency }) {
             <tr key={r.id} className="border-b border-line/50">
               <td className="td">{r.entry_id}</td><td className="td">{when(r.at)}</td><td className="td">{r.login}</td><td className="td">{r.email}</td>
               <td className="td">{label(r.type)}</td><td className="td">{r.ledger}</td>
-              <td className={`td ${signClass(r.amount)}`}>{money(r.amount)}</td><td className="td">{r.description}</td>
+              <td className={`td ${signClass(r.amount)}`}>{cash(r.amount)}</td><td className="td">{r.description}</td>
             </tr>
           ))}
         </Table>

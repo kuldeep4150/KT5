@@ -145,7 +145,7 @@ function UserEditor({ user, role, onClose, onSaved }: { user: UserRow; role: str
 }
 
 const OPS = [
-  ["deposit", "Deposit (USD)"], ["withdraw", "Withdraw (USD)"], ["credit_in", "Add credit"], ["credit_out", "Remove credit"],
+  ["deposit", "Deposit (INR)"], ["withdraw", "Withdraw (INR)"], ["credit_in", "Add credit"], ["credit_out", "Remove credit"],
   ["adjust_add", "Adjustment: add to balance"], ["adjust_remove", "Adjustment: remove from balance"],
 ] as const;
 
