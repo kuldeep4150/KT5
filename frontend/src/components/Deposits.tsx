@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { MyDeposit, WalletInfo } from "../api/types";
-import { money } from "../lib/num";
+import { D, money } from "../lib/num";
 import { explorerUrl, NETWORKS, shortId, txProblem, validAmount, type Network } from "../lib/usdt";
 import { Modal } from "./ui";
 
@@ -110,7 +110,7 @@ export function AddFunds({ onClose, onSent }: { onClose(): void; onSent(): void 
                 <input className="field font-mono" value={tx} maxLength={70} spellCheck={false} autoComplete="off" onChange={(e) => setTx(e.target.value.trim())} />
               </label>
               {problem && <p className="text-down">{problem}</p>}
-              <p className="text-muted">1 USDT is added to your main wallet as 1 USD. Any trading account you trade in uses it automatically.</p>
+              <p className="text-muted">1 USDT = ₹100. {validAmount(amount) ? <>You will get <b>₹{money(D(amount).times(100).toFixed(2))}</b> in your main wallet. </> : null}Any trading account you trade in uses it automatically.</p>
               {error && <p role="alert" className="text-down">{error}</p>}
               <button className="btn-primary w-full py-2" disabled={!valid || busy}>{busy ? "Sending…" : "I have sent it"}</button>
             </>
@@ -142,7 +142,7 @@ export function MyDeposits({ version }: { version: number }) {
   return (
     <div className="h-full overflow-auto">
       <table className="w-full border-collapse" aria-label="My deposits">
-        <thead><tr>{["Time (UTC)", "To", "Network", "Sent (USDT)", "Added (USD)", "Status", "Transaction", "Note"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+        <thead><tr>{["Time (UTC)", "To", "Network", "Sent (USDT)", "Added (INR)", "Status", "Transaction", "Note"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
         <tbody>
           {rows?.map((d) => (
             <tr key={d.id} className="border-b border-line/50">
@@ -150,7 +150,7 @@ export function MyDeposits({ version }: { version: number }) {
               <td className="td">{d.login ?? "Main wallet"}</td>
               <td className="td">{d.network}</td>
               <td className="td">{money(d.amount)}</td>
-              <td className="td">{d.credited === null ? "—" : money(d.credited)}</td>
+              <td className="td">{d.credited === null ? "—" : money(D(d.credited).times(100).toFixed(2))}</td>
               <td className={`td font-semibold ${TONE[d.status]}`}>{LABEL[d.status]}</td>
               <td className="td"><a className="text-accent underline" href={explorerUrl(d.network, d.tx_hash)} target="_blank" rel="noreferrer">{shortId(d.tx_hash)}</a></td>
               <td className="td text-muted">{d.status === "REJECTED" ? d.comment : ""}</td>

@@ -2,9 +2,8 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { MainWallet, TransferResult } from "../api/types";
-import { cashText, unit } from "../lib/currency";
+import { cashText, INR_PER_USD, rupees, unit } from "../lib/currency";
 import { D, money, newRequestId, signClass } from "../lib/num";
-import { validAmount } from "../lib/usdt";
 import { movableUsd } from "../lib/wallet";
 import { useCurrency } from "../store/currency";
 import { journal } from "../store/journal";
@@ -68,8 +67,8 @@ export function WalletCard({ wallet, error, onAdd, onWithdraw }: {
       </div>
       <div>
         <div className="text-muted max-md:text-[11px]">Available fund <span className="max-md:hidden">(any account you trade in uses it)</span></div>
-        <b className="text-xl max-md:text-lg" data-testid="wallet-balance">{wallet ? money(wallet.available) : "—"} <span className="text-sm text-muted">USD</span></b>
-        {wallet && <div className="text-muted max-md:text-[11px]">Deposit {money(wallet.balance)} + Credit {money(wallet.credit)}<span className="max-md:hidden"> (credit can be traded, not withdrawn)</span></div>}
+        <b className="text-xl max-md:text-lg" data-testid="wallet-balance">{wallet ? rupees(wallet.available) : "—"} <span className="text-sm text-muted">INR</span></b>
+        {wallet && <div className="text-muted max-md:text-[11px]">Deposit {rupees(wallet.balance)} + Credit {rupees(wallet.credit)}<span className="max-md:hidden"> (credit can be traded, not withdrawn)</span></div>}
       </div>
       {error && <span className="text-down">{error}</span>}
       <div className="ml-auto flex flex-wrap gap-2 max-md:w-full max-md:gap-1.5 [&>button]:max-md:flex-1 [&>button]:max-md:py-1.5 [&>button]:max-md:text-[12px]">
@@ -103,8 +102,11 @@ export function Transfer({ balance, onClose, onDone }: { balance: string; onClos
   const live = state && state.login === login ? state : null;
   const available = toAccount ? balance
     : account ? movableUsd(live?.balance ?? account.balance, live?.free_margin, cent) : "0.00";
-  const high = validAmount(amount) && D(amount).gt(available);
-  const valid = !!account && validAmount(amount) && D(amount).gt(0) && !high;
+  const availableInr = D(available).times(INR_PER_USD).toFixed(2);
+  const wholeRupees = /^\d{1,12}$/.test(amount);
+  const usd = wholeRupees ? D(amount).div(INR_PER_USD).toFixed(2) : "0.00";
+  const high = wholeRupees && D(usd).gt(available);
+  const valid = !!account && wholeRupees && D(amount).gt(0) && !high;
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,8 +115,8 @@ export function Transfer({ balance, onClose, onDone }: { balance: string; onClos
     setError("");
     try {
       await api.post<TransferResult>("/api/v1/wallet/transfer",
-        { direction: toAccount ? "TO_ACCOUNT" : "TO_WALLET", login, amount, request_id: requestId });
-      const text = `${money(amount)} USD moved ${toAccount ? `to account ${login}` : `from account ${login} to your main wallet`}`;
+        { direction: toAccount ? "TO_ACCOUNT" : "TO_WALLET", login, amount: usd, request_id: requestId });
+      const text = `${money(amount)} INR moved ${toAccount ? `to account ${login}` : `from account ${login} to your main wallet`}`;
       journal("ok", "Account", text);
       setDone(text);
       onDone();
@@ -157,17 +159,14 @@ export function Transfer({ balance, onClose, onDone }: { balance: string; onClos
             </select>
           </label>
           <div>
-            <label className="block"><span className="mb-1 block text-muted">Amount (USD)</span>
+            <label className="block"><span className="mb-1 block text-muted">Amount (INR, whole rupees)</span>
               <input className="field" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value.trim()); fresh(); }} />
             </label>
             <div className="mt-1 flex items-center justify-between gap-2 text-muted">
-              <span>Available: <b>{money(available)} USD</b></span>
-              <button type="button" className="btn py-0" disabled={D(available).lte(0)} onClick={() => { setAmount(available); fresh(); }}>All</button>
+              <span>Available: <b>{money(availableInr)} INR</b></span>
+              <button type="button" className="btn py-0" disabled={D(availableInr).lt(1)} onClick={() => { setAmount(D(availableInr).floor().toFixed(0)); fresh(); }}>All</button>
             </div>
           </div>
-          {(cent || inr) && validAmount(amount) && (
-            <p className="text-muted">{toAccount ? "The account receives" : "The account gives"} <b>{money(D(amount).times(100).toFixed(2))} {inr ? "INR" : "USC"}</b> ({inr ? "1 USD = 100 INR" : "100 USC = 1 USD"}).</p>
-          )}
           {high && <p className="text-down">That is more than is available.</p>}
           {error && <p role="alert" className="text-down">{error}</p>}
           <button className="btn-primary w-full py-2" disabled={!valid || busy}>{busy ? "Moving…" : "Transfer"}</button>
@@ -183,14 +182,14 @@ export function WalletHistory({ wallet, error }: { wallet: MainWallet | null; er
   return (
     <div className="h-full overflow-auto">
       <table className="w-full border-collapse" aria-label="Wallet history">
-        <thead><tr>{["Time (UTC)", "Type", "Amount (USD)", "Wallet after", "Details"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+        <thead><tr>{["Time (UTC)", "Type", "Amount (INR)", "Wallet after", "Details"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
         <tbody>
           {wallet?.history.map((l) => (
             <tr key={l.entry_id} className="border-b border-line/50">
               <td className="td text-muted">{time(l.at)}</td>
               <td className="td">{KIND[l.type] ?? l.type}</td>
-              <td className={`td font-semibold ${signClass(l.amount)}`}>{money(l.amount)}</td>
-              <td className="td">{money(l.balance_after)}</td>
+              <td className={`td font-semibold ${signClass(l.amount)}`}>{rupees(l.amount)}</td>
+              <td className="td">{rupees(l.balance_after)}</td>
               <td className="td text-muted">{l.description}</td>
             </tr>
           ))}

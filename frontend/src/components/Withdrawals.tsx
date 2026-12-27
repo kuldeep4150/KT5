@@ -86,9 +86,10 @@ export function Withdraw({ balance, onClose, onSent }: { balance: string; onClos
                 title="Use the whole main wallet balance" onClick={() => change(setAmount)(balance)}>MAX</button>
             </span>
           </div>
-          <p className="text-muted">In your main wallet: <b>{money(balance)} USDT</b> · minimum {MINIMUM} USDT. Money in a trading account returns to the wallet when you have no open trades.</p>
+          <p className="text-muted">In your main wallet: <b>₹{money(D(balance).times(100).toFixed(2))}</b> (= {money(balance)} USDT, 1 USDT = ₹100) · minimum {MINIMUM} USDT. Money in a trading account returns to the wallet when you have no open trades.</p>
           {low && <p className="text-down">The minimum is {MINIMUM} USDT.</p>}
           {high && <p className="text-down">That is more than your main wallet holds.</p>}
+          {validAmount(amount) && !high && <p className="text-muted">₹{money(D(amount).times(100).toFixed(2))} will be taken from your main wallet.</p>}
           {/* a saved sign-in belongs here: without this the browser puts the email in the box above the password */}
           <input className="sr-only" type="text" name="username" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden="true" />
           <label className="block"><span className="mb-1 block text-muted">Your password</span>
@@ -131,7 +132,7 @@ export function MyWithdrawals({ version }: { version: number }) {
   return (
     <div className="h-full overflow-auto">
       <table className="w-full border-collapse" aria-label="My withdrawals">
-        <thead><tr>{["Time (UTC)", "From", "Network", "Amount (USDT)", "Status", "To address", "Payment", "Note"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+        <thead><tr>{["Time (UTC)", "From", "Network", "Amount (USDT)", "Taken (INR)", "Status", "To address", "Payment", "Note"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
         <tbody>
           {rows?.map((w) => (
             <tr key={w.id} className="border-b border-line/50">
@@ -139,6 +140,7 @@ export function MyWithdrawals({ version }: { version: number }) {
               <td className="td">{w.login ?? "Main wallet"}</td>
               <td className="td">{w.network}</td>
               <td className="td">{money(w.amount)}</td>
+              <td className="td">{money(D(w.amount).times(100).toFixed(2))}</td>
               <td className={`td font-semibold ${TONE[w.status]}`}>{LABEL[w.status]}</td>
               <td className="td font-mono" title={w.address}>{shortId(w.address)}</td>
               <td className="td">{w.tx_hash ? <a className="text-accent underline" href={explorerUrl(w.network, w.tx_hash)} target="_blank" rel="noreferrer">{shortId(w.tx_hash)}</a> : "—"}</td>

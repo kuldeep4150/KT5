@@ -2,14 +2,9 @@
    currency (USD), Indian Market shows rupees (display only: 1 USD = 100 INR). */
 import { create } from "zustand";
 import { cashText, unit } from "../lib/currency";
-import { useMarket } from "./market";
 import { useTrading } from "./trading";
 
-export const useCurrency = create<{ inr: boolean }>(() => ({ inr: useMarket.getState().segment === "indian" }));
-useMarket.subscribe((m) => {
-  const inr = m.segment === "indian";
-  if (useCurrency.getState().inr !== inr) useCurrency.setState({ inr });
-});
+export const useCurrency = create<{ inr: boolean }>(() => ({ inr: true })); // every market shows rupees: 1 USDT = 100 INR
 
 const inUse = (s: ReturnType<typeof useTrading.getState>) =>
   s.state?.currency ?? s.accounts.find((a) => a.login === s.login)?.currency;

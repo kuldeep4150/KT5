@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { Modal } from "../components/ui";
-import { money, newRequestId, signClass } from "../lib/num";
+import { cashText } from "../lib/currency";
+import { newRequestId, signClass } from "../lib/num";
 import AdminIds from "./AdminIds";
 import { Card, Confirm, ErrorText, FormFields, Table, when, why, useLoad } from "./common";
 import { diff, MONEY_UNKNOWN, outcomeUnknown, toValues, type Field } from "./forms";
@@ -44,7 +45,7 @@ export default function Clients({ writer, role }: { writer: boolean; role: strin
                 <tr key={a.login} className={a.login === login ? "bg-raised" : "hover:bg-raised/60"}>
                   <td className="td">{a.login}</td><td className="td">{a.name}</td><td className="td">{a.email}</td>
                   <td className="td">{a.referred_by ? `${a.referred_by} (${a.referred_by_code})` : "—"}</td><td className="td">{a.group}</td>
-                  <td className="td">{money(a.balance)} {a.currency}</td><td className="td">{money(a.credit)}</td>
+                  <td className="td">{cashText(a.balance, a.currency, true)} INR</td><td className="td">{cashText(a.credit, a.currency, true)}</td>
                   <td className="td">{a.status}{a.trade_allowed ? "" : " · no trading"}{a.margin_call ? " · MARGIN CALL" : ""}</td>
                   <td className="td"><button className="btn py-0" aria-label={`Open account ${a.login}`} onClick={() => setLogin(a.login)}>Open</button></td>
                 </tr>
@@ -179,7 +180,8 @@ function Account({ login, writer, onChanged }: { login: number; writer: boolean;
   if (!a) return <Card title={`Account ${login}`}><ErrorText text={error} /><p className="p-2 text-muted">Loading…</p></Card>;
   const can = writer && !a.own_account;
   const usd = op === "deposit" || op === "withdraw";
-  const valid = /^\d{1,13}(\.\d{1,2})?$/.test(amount) && Number(amount) > 0 && comment.trim().length >= 3;
+  const sendAmount = a.currency === "USC" && !usd ? amount : (Number(amount) / 100).toFixed(2); // rupees typed; 1 INR = 1 USC, 100 INR = 1 USD
+  const valid = /^\d{1,12}$/.test(amount) && Number(amount) > 0 && comment.trim().length >= 3;
   const label = OPS.find(([k]) => k === op)![1];
 
   const withComment = (title: string, path: string, done: string, warning?: string) => {
@@ -192,10 +194,10 @@ function Account({ login, writer, onChanged }: { login: number; writer: boolean;
     <Card title={`Account ${login} · ${a.group} · ${a.owner.email}`} actions={<span className="text-muted">{a.owner.name} · KYC {a.owner.kyc} · user {a.owner.status}</span>}>
       <div className="mb-2 flex flex-wrap gap-4">
         {([["Balance", a.state.balance], ["Credit", a.state.credit], ["Equity", a.state.equity], ["Margin", a.state.margin], ["Free margin", a.state.free_margin]] as const).map(([k, v]) => (
-          <span key={k}><span className="text-muted">{k} </span><b>{money(v)}</b></span>
+          <span key={k}><span className="text-muted">{k} </span><b>{cashText(v, a.currency, true)}</b></span>
         ))}
         <span><span className="text-muted">Level </span><b>{a.state.margin_level ? `${a.state.margin_level}%` : "—"}</b></span>
-        <span>{a.currency}</span>
+        <span>INR</span>
         {!a.state.complete && <span className="text-warn">partial: some positions have no price</span>}
       </div>
       <ErrorText text={result.err} />
@@ -208,20 +210,20 @@ function Account({ login, writer, onChanged }: { login: number; writer: boolean;
           <select className="field" aria-label="Operation" value={op} onChange={(e) => setOp(e.target.value)}>
             {OPS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <input className="field" aria-label="Amount" placeholder={`Amount ${usd ? "USD" : a.currency}`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.trim())} />
+          <input className="field" aria-label="Amount" placeholder="Amount (INR, whole rupees)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.trim())} />
           <input className="field" aria-label="Comment" placeholder="Comment (required, goes to the audit log)" maxLength={180} value={comment} onChange={(e) => setComment(e.target.value)} />
           <button className="btn-primary" disabled={!can || !valid}
             onClick={() => setAsk({
               title: `Confirm: ${label}`,
-              lines: [`Account ${login} — ${a.owner.email}`, `${label}: ${amount} ${usd ? "USD" : a.currency}`,
-                ...(usd && a.currency === "USC" ? ["The cent account receives 100 USC per USD."] : []), `Comment: ${comment.trim()}`],
+              lines: [`Account ${login} — ${a.owner.email}`, `${label}: ${amount} INR`,
+                `Comment: ${comment.trim()}`],
               warning: op === "adjust_remove" || op === "credit_out" ? "Reducing funds can push open positions into margin call or stop-out." : undefined,
               run: async () => {
                 const r = await api.post<{ balance: string; credit: string; created: boolean }>(`/api/v1/admin/accounts/${login}/money`,
-                  { operation: op, amount, comment: comment.trim(), request_id: requestId })
+                  { operation: op, amount: sendAmount, comment: comment.trim(), request_id: requestId })
                   .catch((e) => { throw e instanceof ApiError && outcomeUnknown(e.status) ? new ApiError(e.status, "OUTCOME_UNKNOWN", MONEY_UNKNOWN) : e; });
                 setAmount(""); setComment(""); setSent((n) => n + 1);
-                return `${r.created ? "Posted" : "Already posted"}. Balance ${money(r.balance)}, credit ${money(r.credit)} ${a.currency}`;
+                return `${r.created ? "Posted" : "Already posted"}. Balance ${cashText(r.balance, a.currency, true)}, credit ${cashText(r.credit, a.currency, true)} INR`;
               },
             })}>Review</button>
         </div>
@@ -259,7 +261,7 @@ function Account({ login, writer, onChanged }: { login: number; writer: boolean;
       <Table label="Client positions" head={["Ticket", "Symbol", "Side", "Lots", "Open", "Profit", ""]} empty={a.positions.length === 0}>
         {a.positions.map((p) => (
           <tr key={p.ticket}><td className="td">{p.ticket}</td><td className="td">{p.symbol}</td><td className="td">{p.side}</td><td className="td">{p.volume}</td>
-            <td className="td">{p.price_open}</td><td className={`td ${signClass(p.profit)}`}>{money(p.profit)}</td>
+            <td className="td">{p.price_open}</td><td className={`td ${signClass(p.profit)}`}>{cashText(p.profit, a.currency, true)}</td>
             <td className="td"><button className="btn py-0" disabled={!can} aria-label={`Force close ${p.ticket}`}
               onClick={() => withComment(`Force close #${p.ticket}`, `/api/v1/admin/accounts/${login}/positions/${p.ticket}/close`, `Position #${p.ticket} closed`,
                 "Closes at the live market price, on the client's behalf.")}>Force close</button></td></tr>
@@ -270,7 +272,7 @@ function Account({ login, writer, onChanged }: { login: number; writer: boolean;
           {a.ledger.map((l, i) => (
             <tr key={`${l.entry_id}-${i}`} className={l.reversed ? "text-muted line-through" : ""}>
               <td className="td">{l.entry_id}</td><td className="td">{when(l.at)}</td><td className="td">{l.type}</td><td className="td">{l.ledger}</td>
-              <td className={`td ${signClass(l.amount)}`}>{money(l.amount)}</td><td className="td">{l.description}</td>
+              <td className={`td ${signClass(l.amount)}`}>{cashText(l.amount, a.currency, true)}</td><td className="td">{l.description}</td>
               <td className="td">{writer && l.reversible && <button className="btn py-0" disabled={!can} aria-label={`Reverse entry ${l.entry_id}`}
                 onClick={() => withComment(`Reverse entry #${l.entry_id}`, `/api/v1/admin/accounts/${login}/ledger/${l.entry_id}/reverse`, `Entry #${l.entry_id} reversed`,
                   "Posts the opposite entry. This can't itself be reversed.")}>Reverse</button>}</td>

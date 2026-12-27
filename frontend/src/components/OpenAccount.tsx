@@ -29,7 +29,7 @@ export default function OpenAccount() {
       </p>
       <section className="mt-6 flex w-full max-w-sm flex-col rounded-xl border border-line bg-panel p-4">
         <h2 className="font-semibold">Standard account</h2>
-        <p className="mt-1 flex-1 text-sm text-muted">Your balance is in US dollars (USD).</p>
+        <p className="mt-1 flex-1 text-sm text-muted">Your balance is in Indian rupees (INR). You add funds in USDT at 1 USDT = ₹100.</p>
         <button className="btn-primary mt-4" disabled={busy} onClick={() => void open()}>
           {busy ? "Opening..." : "Open my account"}
         </button>

@@ -22,3 +22,6 @@ export const cashText = (value: string | null | undefined, currency: string | un
 export function inRupees(text: string, inr: boolean): string {
   return inr ? text.replace(/profit (-?\d+(?:\.\d+)?) (USD|USC)\b/g, (_, v: string, c: string) => `profit ${shown(v, c, true)} INR`) : text;
 }
+
+/** A wallet amount in dollars (USDT) shown as rupees, for reading. */
+export const rupees = (usd: string | null | undefined) => (usd === null || usd === undefined ? "—" : money(D(usd).times(INR_PER_USD).toFixed(2)));

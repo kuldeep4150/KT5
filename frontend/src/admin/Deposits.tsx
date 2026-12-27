@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { AdminDeposit, AdminWallet } from "../api/types";
 import { Modal } from "../components/ui";
+import { rupees } from "../lib/currency";
 import { money } from "../lib/num";
 import { addressInQr, readQr, sameAddress, shrink } from "../lib/qr";
 import { explorerUrl, NETWORKS, shortId, validAmount, type Network } from "../lib/usdt";
@@ -40,7 +41,7 @@ export default function Deposits({ writer, role }: { writer: boolean; role: stri
               <td className="td">{d.id}</td><td className="td">{when(d.created_at)}</td>
               <td className="td">{d.email}</td><td className="td">{d.wallet ?? "—"}</td>
               <td className="td">{d.network}</td><td className="td">{money(d.amount)} USDT</td>
-              <td className="td">{waiting ? (d.address_is_current ? "" : <b className="text-warn">Different address</b>) : d.credited === null ? "—" : `${money(d.credited)} USD`}</td>
+              <td className="td">{waiting ? (d.address_is_current ? "" : <b className="text-warn">Different address</b>) : d.credited === null ? "—" : `${rupees(d.credited)} INR`}</td>
               <td className="td"><a className="text-accent underline" href={explorerUrl(d.network, d.tx_hash)} target="_blank" rel="noreferrer">{shortId(d.tx_hash)}</a></td>
               <td className="td">
                 {!waiting ? d.comment : (
@@ -78,7 +79,7 @@ function Review({ d, approve, onClose, onDone }: { d: AdminDeposit; approve: boo
     try {
       await api.post(`/api/v1/admin/deposits/${d.id}/${approve ? "approve" : "reject"}`,
         approve ? { amount, comment: comment.trim() } : { comment: comment.trim() });
-      onDone(approve ? `Deposit ${d.id}: ${money(amount)} USD added to ${d.email}'s main wallet` : `Deposit ${d.id} rejected`);
+      onDone(approve ? `Deposit ${d.id}: ₹${money(String(Number(amount) * 100))} added to ${d.email}'s main wallet` : `Deposit ${d.id} rejected`);
     } catch (e) {
       setError(e instanceof ApiError && outcomeUnknown(e.status) ? MONEY_UNKNOWN : why(e));
     } finally {
