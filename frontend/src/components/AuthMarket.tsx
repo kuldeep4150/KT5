@@ -119,7 +119,7 @@ export function AuthChart({ quotes }: { quotes: Quote[] }) {
 const FEATURES: [IconName, string, string][] = [
   ["bolt", "One-click trading", "Buy and sell straight from the chart"],
   ["wallet", "USDT funding", "TRC20 and BEP20 deposits"],
-  ["chart", "Standard & Cent", "Choose the account size that suits you"],
+  ["chart", "Standard account", "One account for forex and the Indian market"],
   ["bell", "Price alerts", "Be told when your price is reached"],
 ];
 

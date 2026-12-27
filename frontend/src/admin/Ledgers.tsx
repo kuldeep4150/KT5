@@ -8,7 +8,7 @@ import ClientWallets from "./ClientWallets";
 import { Card, ErrorText, Table, when, why, useLoad } from "./common";
 
 type Currency = "USD" | "USC";
-const BOOKS: [Currency | "WALLET", string][] = [["USC", "Cent accounts (INR)"], ["USD", "Standard accounts (INR)"], ["WALLET", "Main wallets (INR)"]];
+const BOOKS: [Currency | "WALLET", string][] = [["USD", "Standard accounts (INR)"], ["WALLET", "Main wallets (INR)"]];
 const TYPES = ["DEPOSIT", "WITHDRAWAL", "TRANSFER", "TRADE_PNL", "CREDIT_IN", "CREDIT_OUT", "ADJUSTMENT",
   "REVERSAL", "NEGATIVE_BALANCE_RESET"];
 const PAGE = 200;
@@ -23,7 +23,7 @@ interface Page {
 const label = (t: string) => t.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 export default function Ledgers() {
-  const [view, setView] = useState<Currency | "WALLET">("USC");
+  const [view, setView] = useState<Currency | "WALLET">("USD");
   return (
     <div className="space-y-3">
       <div role="tablist" aria-label="Ledger" className="flex w-fit flex-wrap rounded-md bg-raised p-0.5">
@@ -72,7 +72,7 @@ function Book({ currency }: { currency: Currency }) {
         if (batch.length < 500) break;
       }
       if (rows.length >= EXPORT_PAGES * 500) setProblem("Only the latest 10,000 lines were exported: choose a shorter period.");
-      const csv = toCsv(["Entry", "Time (UTC)", "Account", "Client", "Type", "Ledger", `Amount (${currency})`, "Description"],
+      const csv = toCsv(["Entry", "Time (UTC)", "Account", "Client", "Type", "Ledger", "Amount (INR)", "Description"],
         rows.map((r) => [r.entry_id, when(r.at), r.login, r.email, r.type, r.ledger, r.amount, r.description]));
       const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
       const a = document.createElement("a");
@@ -89,13 +89,13 @@ function Book({ currency }: { currency: Currency }) {
 
   return (
     <div className="space-y-3">
-      <Card title={`${currency === "USC" ? "Cent accounts" : "Standard accounts"} totals (INR)`}>
+      <Card title="Standard accounts totals (INR)">
         <div className="flex flex-wrap gap-x-6 gap-y-1 p-1">
           <span><span className="text-muted">Accounts </span><b>{d?.accounts ?? "—"}</b></span>
           <span><span className="text-muted">Balances held now </span><b>{cash(d?.balance)} INR</b></span>
           <span><span className="text-muted">Credit held now </span><b>{cash(d?.credit)} INR</b></span>
         </div>
-        <Table label="Totals by type" head={["Type", "Ledger", "Entries", `Total (${currency})`]} empty={d?.totals.length === 0}>
+        <Table label="Totals by type" head={["Type", "Ledger", "Entries", "Total (INR)"]} empty={d?.totals.length === 0}>
           {d?.totals.map((t) => (
             <tr key={`${t.type}-${t.ledger}`}>
               <td className="td">{label(t.type)}</td><td className="td">{t.ledger}</td><td className="td">{t.count}</td>
@@ -107,7 +107,7 @@ function Book({ currency }: { currency: Currency }) {
           Commission charged when a trade opens and swap booked when it closes appear under Trade pnl.</p>
       </Card>
 
-      <Card title={`${currency} ledger`} actions={
+      <Card title="Account ledger (INR)" actions={
         <span className="flex flex-wrap items-center gap-2">
           <input className="field w-48" aria-label="Search" placeholder="Account, email or name" value={q} onChange={(e) => change(setQ)(e.target.value)} />
           <select className="field w-auto" aria-label="Type" value={type} onChange={(e) => change(setType)(e.target.value)}>
@@ -120,7 +120,7 @@ function Book({ currency }: { currency: Currency }) {
         </span>
       }>
         <ErrorText text={book.error || problem} />
-        <Table label={`${currency} ledger lines`} head={["Entry", "Time (UTC)", "Account", "Client", "Type", "Ledger", `Amount (${currency})`, "Description"]}
+        <Table label="Account ledger lines" head={["Entry", "Time (UTC)", "Account", "Client", "Type", "Ledger", "Amount (INR)", "Description"]}
           empty={d?.rows.length === 0}>
           {d?.rows.map((r) => (
             <tr key={r.id} className="border-b border-line/50">
