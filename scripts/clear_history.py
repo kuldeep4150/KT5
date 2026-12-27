@@ -56,9 +56,12 @@ async def work() -> int:
                 "COALESCE(SUM(CASE WHEN la.purpose = 'WALLET_CREDIT' THEN b.balance END), 0) AS credit "
                 "FROM wallets w JOIN ledger_accounts la ON la.wallet_number = w.number "
                 "JOIN v_ledger_account_balances b ON b.id = la.id GROUP BY w.number ORDER BY w.number"))).all()
+            cents = [r.login for r in (await c.execute(text(
+                "SELECT login FROM trading_accounts WHERE account_type = 'CENT' ORDER BY login"))).all()]
             counts = {t: await c.scalar(text(f"SELECT count(*) FROM {t}")) for t in DELETE}
         if ZERO:
             print("\nALL FUNDS WILL BE SET TO ZERO. Clients (logins, profiles, accounts, wallets) stay.")
+            print(f"Cent accounts to be DELETED: {', '.join(map(str, cents)) or 'none'}")
             print("Money being wiped:")
             print(f"  accounts: " + (", ".join(f"{a.login} {a.balance} + credit {a.credit} {a.currency}"
                                               for a in accounts if a.balance or a.credit) or "none"))
@@ -86,6 +89,11 @@ async def work() -> int:
                 if t not in ("swap_charges", "position_events", "risk_events", "deals", "orders", "positions"):
                     await c.exec_driver_sql(f"DELETE FROM {t}")
             await c.exec_driver_sql("UPDATE trading_accounts SET balance = 0, credit = 0")
+            if ZERO and cents:  # their ledger accounts first, then the accounts: nothing else points at them now
+                await c.exec_driver_sql(
+                    "DELETE FROM ledger_accounts WHERE trading_account_login IN "
+                    "(SELECT login FROM trading_accounts WHERE account_type = 'CENT')")
+                await c.exec_driver_sql("DELETE FROM trading_accounts WHERE account_type = 'CENT'")
             for t in GUARDED:
                 await c.exec_driver_sql(f"ALTER TABLE {t} ENABLE TRIGGER USER")
 
