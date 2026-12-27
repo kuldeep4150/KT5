@@ -64,12 +64,12 @@ export default function Reports() {
   const t = totals(deals);
 
   const source: Sheet = tab === "trades" ? {
-    head: ["Deal", "Time (UTC)", "Entry", "Side", "Lots", "Symbol", "Price", "Position", "Reason", "Commission", "Swap", "Profit"],
+    head: ["Deal", "Time (UTC)", "Entry", "Side", "Qty", "Symbol", "Price", "Position", "Reason", "Commission", "Swap", "Profit"],
     rows: deals.map((d) => [d.ticket, time(d.executed_at), d.entry, d.side, d.volume, d.symbol, d.price, d.position_ticket,
       d.reason, d.commission, d.swap, d.profit]),
     money: [11], amounts: [9, 10, 11],
   } : tab === "pnl" ? {
-    head: [group === "day" ? "Day (UTC)" : "Symbol", "Closed trades", "Lots", "Profit", "Swap", "Commission", "Net result"],
+    head: [group === "day" ? "Day (UTC)" : "Symbol", "Closed trades", "Qty", "Profit", "Swap", "Commission", "Net result"],
     rows: pnlBy(deals, group === "day" ? (d) => d.executed_at.slice(0, 10) : (d) => d.symbol)
       .map((r) => [r.key, r.trades, r.lots, r.profit, r.swap, r.commission, r.net]),
     money: [3, 6], amounts: [3, 4, 5, 6],
@@ -130,7 +130,7 @@ export default function Reports() {
         <Stats label="Period totals" items={[
           ["Net result", `${cashText(t.net, currency, inr)} ${unit(currency, inr)}`, signClass(t.net)],
           ["Closed trades", String(t.trades)],
-          ["Lots closed", t.lots],
+          ["Qty closed", t.lots],
           ["Winning trades", t.winRate],
           ["Gains", cashText(t.gain, currency, inr), signClass(t.gain)],
           ["Losses", cashText(t.loss, currency, inr), signClass(t.loss)],

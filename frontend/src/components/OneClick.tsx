@@ -72,10 +72,10 @@ export default function OneClick() {
         <div className="grid h-[22px] grid-cols-[2.75rem_1fr_2.75rem] gap-px">
           {label("SELL", q?.bidDir)}
           <span className="flex min-w-0 bg-white">
-            <button type="button" className={arrow} aria-label="Decrease Lots" onClick={() => setLots(stepVolume(lots, -1, spec))}>▼</button>
+            <button type="button" className={arrow} aria-label="Decrease Qty" onClick={() => setLots(stepVolume(lots, -1, spec))}>▼</button>
             <input className={`min-w-0 flex-1 bg-white pr-0.5 text-right text-[11px] outline-none ${volume === null ? "text-sell" : "text-black"}`}
-              inputMode="decimal" aria-label="Lots" value={lots} onChange={(e) => setLots(e.target.value.replace(",", "."))} />
-            <button type="button" className={arrow} aria-label="Increase Lots" onClick={() => setLots(stepVolume(lots, 1, spec))}>▲</button>
+              inputMode="decimal" aria-label="Qty" value={lots} onChange={(e) => setLots(e.target.value.replace(",", "."))} />
+            <button type="button" className={arrow} aria-label="Increase Qty" onClick={() => setLots(stepVolume(lots, 1, spec))}>▲</button>
           </span>
           {label("BUY", q?.askDir)}
         </div>

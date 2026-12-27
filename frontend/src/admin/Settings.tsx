@@ -13,7 +13,7 @@ const select = (key: string, label: string, options: string[]): Field => ({ key,
 const SYMBOL_FIELDS: Field[] = [
   int("spread_markup_points", "Spread markup (points)"), int("min_spread_points", "Minimum spread (points)"),
   select("trade_mode", "Trade mode", ["FULL", "CLOSE_ONLY", "DISABLED"]), bool("is_active", "Active"),
-  dec("volume_min", "Min lots"), dec("volume_max", "Max lots"), dec("volume_step", "Lot step"), dec("margin_rate", "Margin rate"),
+  dec("volume_min", "Min qty"), dec("volume_max", "Max qty"), dec("volume_step", "Qty step"), dec("margin_rate", "Margin rate"),
   int("stops_level_points", "Stops level (points)"), int("freeze_level_points", "Freeze level (points)"),
   int("max_deviation_points", "Default max deviation"), select("swap_mode", "Swap mode", ["POINTS", "MONEY_PER_LOT", "DISABLED"]),
   dec("swap_long", "Swap long"), dec("swap_short", "Swap short"), int("triple_swap_day", "Triple swap day (1=Mon, 0 = every night once)"),
@@ -22,13 +22,13 @@ const SYMBOL_FIELDS: Field[] = [
 ];
 const GROUP_FIELDS: Field[] = [
   int("default_leverage", "Default leverage"), int("max_leverage", "Max leverage"), dec("margin_call_level", "Margin call level (%)"),
-  dec("stop_out_level", "Stop-out level (%)"), dec("commission_per_lot", "Commission per lot (when a trade opens)"),
+  dec("stop_out_level", "Stop-out level (%)"), dec("commission_per_lot", "Commission per qty (when a trade opens)"),
   bool("negative_balance_protection", "Negative balance protection"), bool("forfeit_credit_on_stop_out", "Forfeit credit when protection applies"),
   int("min_close_seconds", "Client can close a trade after (seconds; 300 = 5 minutes, 0 = no wait)"),
 ];
 const OVERRIDE_FIELDS: Field[] = [
   bool("enabled", "Symbol enabled"), { key: "spread_markup_points", label: "Spread markup (points)", type: "int", nullable: true },
-  dec("commission_per_lot", "Commission per lot", true), dec("swap_long", "Swap long", true), dec("swap_short", "Swap short", true),
+  dec("commission_per_lot", "Commission per qty", true), dec("swap_long", "Swap long", true), dec("swap_short", "Swap short", true),
 ];
 
 /** Edit a row, show exactly what will change, then save. */
@@ -188,7 +188,7 @@ export function Symbols({ writer }: { writer: boolean }) {
             </span>
           </div>
           {open[g.key] !== false && (
-            <Table label={`${g.label} symbols`} head={["Symbol", "Markup", "Min spread", "Mode", "Lots", "Swap L / S", "Stale ms", "Spike %", "Active", ""]}>
+            <Table label={`${g.label} symbols`} head={["Symbol", "Markup", "Min spread", "Mode", "Qty", "Swap L / S", "Stale ms", "Spike %", "Active", ""]}>
               {g.rows.map((i) => (
                 <tr key={i.id} className="hover:bg-raised/60"><td className="td"><b>{i.symbol}</b></td><td className="td">{i.spread_markup_points}</td>
                   <td className="td">{i.min_spread_points}</td><td className="td">{i.trade_mode}</td><td className="td">{i.volume_min}–{i.volume_max}</td>
@@ -204,7 +204,7 @@ export function Symbols({ writer }: { writer: boolean }) {
         <Modal title={`Commission and swap for all ${charges.label.toLowerCase()}`} onClose={() => setCharges(null)}>
           <p className="mb-2 text-muted">Applies to all {groups.find((g) => g.key === charges.category)!.rows.length} symbols in {charges.label}. Leave a box empty to keep its current values.</p>
           <div className="grid grid-cols-2 gap-2">
-            <label className="col-span-2">Commission per lot (when a trade opens, all account groups)
+            <label className="col-span-2">Commission per qty (when a trade opens, all account groups)
               <input className="field mt-1" inputMode="decimal" value={comm} placeholder="e.g. 0" onChange={(e) => setComm(e.target.value)} /></label>
             <label>Swap long (per night)
               <input className="field mt-1" inputMode="decimal" value={swapL} placeholder="e.g. 0" onChange={(e) => setSwapL(e.target.value)} /></label>
@@ -248,8 +248,8 @@ export function Groups({ writer }: { writer: boolean }) {
     // empty = "All": a valid choice, sent as null
     { ...select("group", "Group", ["", ...(groups.data?.map((g) => g.name) ?? [])]), nullable: true },
     { ...select("symbol", "Symbol", ["", ...(symbols.data?.map((s) => s.symbol) ?? [])]), nullable: true },
-    dec("max_position_lots", "Max lots per position", true), dec("max_account_gross_lots", "Max lots per account + symbol", true),
-    { key: "max_open_positions", label: "Max open positions", type: "int", nullable: true }, dec("max_house_net_lots", "Max house net (standard lots)", true),
+    dec("max_position_lots", "Max qty per position", true), dec("max_account_gross_lots", "Max qty per account + symbol", true),
+    { key: "max_open_positions", label: "Max open positions", type: "int", nullable: true }, dec("max_house_net_lots", "Max house net (qty)", true),
     bool("is_active", "Active"),
   ];
   const act = (p: Promise<unknown>, after: () => void) => p.then(() => { setError(""); after(); }).catch((e) => setError(why(e)));

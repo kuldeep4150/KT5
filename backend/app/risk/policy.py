@@ -46,9 +46,9 @@ def check_limits(rule: LimitRule | None, *, side: Side, volume: Decimal, account
     if rule is None:
         return None
     if rule.max_position_lots is not None and volume > rule.max_position_lots:
-        return f"position size {volume} exceeds the {rule.max_position_lots} lot limit"
+        return f"position size {volume} exceeds the {rule.max_position_lots} qty limit"
     if rule.max_account_gross_lots is not None and account_lots_on_instrument + volume > rule.max_account_gross_lots:
-        return f"account exposure would exceed {rule.max_account_gross_lots} lots on this symbol"
+        return f"account exposure would exceed {rule.max_account_gross_lots} qty on this symbol"
     if rule.max_open_positions is not None and account_open_positions + 1 > rule.max_open_positions:
         return f"at most {rule.max_open_positions} open positions"
     if rule.max_house_net_lots is not None and house_client_net_lots is not None:

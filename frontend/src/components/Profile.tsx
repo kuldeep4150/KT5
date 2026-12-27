@@ -89,7 +89,7 @@ function Preferences() {
             {KINDS.map((k) => <option key={k} value={k}>{k[0] + k.slice(1).toLowerCase()}</option>)}
           </select>
         </label>
-        <label><span className="mb-1 block text-muted">Default lot size</span>
+        <label><span className="mb-1 block text-muted">Default quantity</span>
           <input className={`field ${ok ? "" : "border-down"}`} inputMode="decimal" value={draft}
             onChange={(e) => {
               const v = e.target.value.replace(",", ".");
@@ -104,7 +104,7 @@ function Preferences() {
           </select>
         </label>
       </div>
-      {!ok && <p className="mt-2 text-down">Enter a lot size above 0.</p>}
+      {!ok && <p className="mt-2 text-down">Enter a quantity above 0.</p>}
       <p className="mt-2 text-[11px] text-muted">Saved in this browser. A price is never filled in for you.</p>
     </Card>
   );

@@ -53,7 +53,7 @@ export interface Selection { picked: number[]; toggle(ticket: number): void; all
 export function TradeTab({ selection }: { selection?: Selection }) {
   const positions = useTrading((s) => s.positions);
   const state = useTrading((s) => s.state);
-  const columns = ["Ticket", "Time (UTC)", "Type", "Lots", "Symbol", "Open Price", "Current", "S / L", "T / P", "Swap", "Profit", ""];
+  const columns = ["Ticket", "Time (UTC)", "Type", "Qty", "Symbol", "Open Price", "Current", "S / L", "T / P", "Swap", "Profit", ""];
   const every = positions.length > 0 && positions.every((p) => selection?.picked.includes(p.ticket));
   const head: React.ReactNode[] = !selection ? columns : [
     <input key="all" type="checkbox" aria-label="Select all positions" checked={every}
@@ -130,7 +130,7 @@ export function OrdersTab() {
   const cancel = useTrading((s) => s.cancelOrder);
   const edit = useUi((s) => s.editPending);
   const quotes = useMarket((s) => s.quotes);
-  const head = ["Ticket", "Placed (UTC)", "Type", "Lots", "Symbol", "Price", "Market", "S / L", "T / P", "Expiry", ""];
+  const head = ["Ticket", "Placed (UTC)", "Type", "Qty", "Symbol", "Price", "Market", "S / L", "T / P", "Expiry", ""];
   const market = (o: Order) => (o.type.startsWith("BUY") ? quotes[o.symbol]?.a : quotes[o.symbol]?.b) ?? "—";
   return (
     <div className="h-full overflow-auto">
@@ -223,7 +223,7 @@ export function HistoryTab({ views = ["deals", "orders", "balance"] }: { views?:
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {view === "deals" && (
-          <Table label="Deal history" head={["Deal", "Time (UTC)", "Entry", "Type", "Lots", "Symbol", "Price", "Position", "Reason", "Commission", "Swap", "Profit"]}>
+          <Table label="Deal history" head={["Deal", "Time (UTC)", "Entry", "Type", "Qty", "Symbol", "Price", "Position", "Reason", "Commission", "Swap", "Profit"]}>
             {shownDeals.map((d) => (
               <tr key={d.ticket} className="border-b border-line/50">
                 <td className="td">{d.ticket}</td><td className="td text-muted">{time(d.executed_at)}</td><td className="td">{d.entry}</td>
@@ -237,7 +237,7 @@ export function HistoryTab({ views = ["deals", "orders", "balance"] }: { views?:
           </Table>
         )}
         {view === "orders" && (
-          <Table label="Order history" head={["Order", "Done (UTC)", "Type", "Lots", "Symbol", "Fill price", "State", "Reason", "Details"]}>
+          <Table label="Order history" head={["Order", "Done (UTC)", "Type", "Qty", "Symbol", "Fill price", "State", "Reason", "Details"]}>
             {orders.filter((o) => keep(o.done_at ?? o.created_at, o.symbol)).map((o) => (
               <tr key={o.ticket} className="border-b border-line/50">
                 <td className="td">{o.ticket}</td><td className="td text-muted">{time(o.done_at ?? o.created_at)}</td>

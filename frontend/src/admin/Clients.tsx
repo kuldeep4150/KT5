@@ -241,24 +241,24 @@ function Account({ login, writer, onChanged }: { login: number; writer: boolean;
             title: "Change leverage", lines: [`Account ${login}: 1:${a.leverage} → 1:${leverage}`], warning: "Open positions' margin is re-priced within a minute.",
             run: async () => { await api.patch(`/api/v1/admin/accounts/${login}`, { leverage: Number(leverage) }); setLeverage(""); return "Leverage saved"; },
           })}>Set leverage (max {a.max_leverage})</button>
-          <span className="ml-3 text-muted">Commission per lot: <b className="text-ink">{a.commission_per_lot ?? `${a.group_commission_per_lot} (group)`}</b></span>
-          <input className="field w-28" aria-label="Commission per lot" placeholder={a.currency} inputMode="decimal" value={fee}
+          <span className="ml-3 text-muted">Commission per qty: <b className="text-ink">{a.commission_per_lot ?? `${a.group_commission_per_lot} (group)`}</b></span>
+          <input className="field w-28" aria-label="Commission per qty" placeholder={a.currency} inputMode="decimal" value={fee}
             onChange={(e) => setFee(e.target.value.trim())} />
           <button className="btn" disabled={!can || !/^\d{1,5}(\.\d{1,2})?$/.test(fee) || Number(fee) > 10000} onClick={() => setAsk({
-            title: "Change commission", lines: [`Account ${login}: ${fee} ${a.currency} per lot, charged when a trade opens`],
+            title: "Change commission", lines: [`Account ${login}: ${fee} ${a.currency} per qty, charged when a trade opens`],
             warning: "A symbol with its own commission setting (for example crypto at 0) keeps that setting.",
             run: async () => { await api.patch(`/api/v1/admin/accounts/${login}`, { commission_per_lot: fee }); setFee(""); return "Commission saved"; },
           })}>Set commission</button>
           {a.commission_per_lot !== null && (
             <button className="btn" disabled={!can} onClick={() => setAsk({
-              title: "Use the group's commission", lines: [`Account ${login}: back to ${a.group_commission_per_lot} ${a.currency} per lot`],
+              title: "Use the group's commission", lines: [`Account ${login}: back to ${a.group_commission_per_lot} ${a.currency} per qty`],
               run: async () => { await api.patch(`/api/v1/admin/accounts/${login}`, { commission_per_lot: null }); return "Commission saved"; },
             })}>Use group's</button>
           )}
         </div>
       )}
 
-      <Table label="Client positions" head={["Ticket", "Symbol", "Side", "Lots", "Open", "Profit", ""]} empty={a.positions.length === 0}>
+      <Table label="Client positions" head={["Ticket", "Symbol", "Side", "Qty", "Open", "Profit", ""]} empty={a.positions.length === 0}>
         {a.positions.map((p) => (
           <tr key={p.ticket}><td className="td">{p.ticket}</td><td className="td">{p.symbol}</td><td className="td">{p.side}</td><td className="td">{p.volume}</td>
             <td className="td">{p.price_open}</td><td className={`td ${signClass(p.profit)}`}>{cashText(p.profit, a.currency, true)}</td>

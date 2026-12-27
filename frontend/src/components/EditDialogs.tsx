@@ -67,7 +67,7 @@ function PositionForm({ p, spec }: { p: Position; spec: Spec }) {
         {refused && <p className="rounded border border-red-500 p-2 text-red-500" role="alert">{refused}</p>}
         <button className="w-full rounded bg-sell py-1.5 font-semibold text-white disabled:opacity-40" disabled={working || !volumeOk || live?.st !== "OK"}
           onClick={async () => { if (await closePosition(p, volume)) close(null); }}>
-          {volumeOk && D(volume).lt(p.volume) ? `Partially close ${volume} lots` : "Close position"} at market
+          {volumeOk && D(volume).lt(p.volume) ? `Partially close ${volume} qty` : "Close position"} at market
         </button>
       </div>
     </Modal>

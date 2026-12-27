@@ -85,7 +85,7 @@ export default function Overview() {
           ))}
         </Table>
       </Card>
-      <Card title="B-book exposure (standard lots)">
+      <Card title="B-book exposure (qty)">
         <Table label="Exposure" head={["Symbol", "Clients buy", "Clients sell", "House net", "Positions"]} empty={expo.data?.length === 0}>
           {expo.data?.map((e) => (
             <tr key={e.symbol}><td className="td">{e.symbol}</td><td className="td">{e.client_buy_lots}</td><td className="td">{e.client_sell_lots}</td>

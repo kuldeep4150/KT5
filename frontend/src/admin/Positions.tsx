@@ -14,7 +14,7 @@ interface Row {
 
 const rs = (v: string | null | undefined, c: string) => money(shown(v, c, true));
 
-const HEAD = ["Ticket", "Account", "Client", "Email", "Group", "Symbol", "Side", "Lots", "Open price", "Current", "S/L", "T/P",
+const HEAD = ["Ticket", "Account", "Client", "Email", "Group", "Symbol", "Side", "Qty", "Open price", "Current", "S/L", "T/P",
   "Profit", "Swap", "Commission", "Margin", "Opened (UTC)", "Balance", "Credit", "Equity", "Free margin", "Margin level", "Leverage", "Currency", ""];
 
 export default function Positions() {

@@ -592,7 +592,7 @@ class TradingEngine:
         remaining = pos.volume - vol
         if vol > pos.volume or (remaining > 0 and (validate_volume(vol, ctx.spec) is not None
                                                    or remaining < ctx.spec.volume_min)):
-            raise self._fail(order, "INVALID_VOLUME", f"can't close {vol} of {pos.volume} lots", status=422)
+            raise self._fail(order, "INVALID_VOLUME", f"can't close {vol} of {pos.volume} qty", status=422)
         try:
             q = self._quote(ctx, closing=True)
         except ApiError as exc:

@@ -141,7 +141,7 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <Stepper label={`Volume (lots ${spec.volume_min}–${spec.volume_max})`} value={lots} onChange={setLots}
+            <Stepper label={`Qty (${spec.volume_min}–${spec.volume_max})`} value={lots} onChange={setLots}
               onStep={(d) => setLots(stepVolume(lots, d, spec))} />
             <p className="mt-1 text-[11px] text-muted">{units ? `${units} ${spec.base_currency} units` : "units: —"}</p>
           </div>

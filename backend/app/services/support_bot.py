@@ -59,7 +59,7 @@ _TOPICS: tuple[tuple[tuple[str, ...], str], ...] = (
      "You can set Stop Loss and Take Profit in the order window or on an open position. Limit and Stop orders wait "
      "until the price reaches the level you enter. You find them under Orders."),
     (("order", "trade", "buy", "sell", "lot", "position", "close"),
-     "To trade, pick a symbol and press Buy or Sell, or use + Order. Set the lots and, if you wish, Stop Loss and "
+     "To trade, pick a symbol and press Buy or Sell, or use + Order. Set the qty and, if you wish, Stop Loss and "
      "Take Profit. Close a position from the list on the Trade or Portfolio screen. If an order is refused, the "
      "message tells you why."),
     (("password", "two step", "2fa", "authenticator", "secure", "security", "otp", "verification code"),
