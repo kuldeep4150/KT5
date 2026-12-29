@@ -9,7 +9,7 @@ re-centres the range on the live ATM and adds any new strikes.
 
 Clients can only BUY these (trade mode LONG_ONLY; closing is always allowed). Strikes that
 fall out of the range, and old expiries, become CLOSE_ONLY: nobody can open them, but a
-client who holds one can still close it. Margin = the full premium.
+client who holds one can still close it. Margin = the full premium (1:1 leverage tier on every option).
 The feed ('Start Kite feed.cmd') picks up the strikes by itself from infra\\kite_options.json.
 """
 from __future__ import annotations
@@ -80,12 +80,24 @@ async def apply(plan: list[dict], keep_open: set[str], margin_rate: Decimal) -> 
                     asset_class=AssetClass.OPTION, base_currency="INR", profit_currency="INR",
                     margin_currency="INR", digits=2, point=Decimal("0.01"), tick_size=x["tick"],
                     contract_size=x["lot"], volume_min=Decimal("1"), volume_max=Decimal("1000"),
-                    volume_step=Decimal("1"), margin_calc_mode=MarginCalcMode.CFD, margin_rate=margin_rate,
+                    volume_step=Decimal("1"), margin_calc_mode=MarginCalcMode.CFD, margin_rate=Decimal(1),
                     swap_mode=SwapMode.DISABLED, triple_swap_day=0, trade_mode=SymbolTradeMode.LONG_ONLY,
                     stale_after_ms=10000, max_tick_jump_pct=Decimal("60"), sort_order=5000 + n_order,
                     is_active=True))
                 added += 1
             await s.flush()
+            await s.execute(update(Instrument).where(Instrument.asset_class == AssetClass.OPTION)
+                            .values(margin_rate=Decimal(1)))  # (fixes strikes made by the first version)
+            # leverage 1:1 on every option, so the margin of a bought option is its full premium
+            from app.models import AccountGroup, LeverageTier
+            gids = (await s.scalars(select(AccountGroup.id))).all()
+            oids = (await s.scalars(select(Instrument.id).where(Instrument.asset_class == AssetClass.OPTION))).all()
+            have_t = set((await s.execute(select(LeverageTier.group_id, LeverageTier.instrument_id)
+                                          .where(LeverageTier.notional_from_usd == 0))).all())
+            for g in gids:
+                for i in oids:
+                    if (g, i) not in have_t:
+                        s.add(LeverageTier(group_id=g, instrument_id=i, notional_from_usd=Decimal(0), max_leverage=1))
             # in range -> buy only; everything else that is an option -> close only
             await s.execute(update(Instrument).where(Instrument.asset_class == AssetClass.OPTION)
                             .values(trade_mode=SymbolTradeMode.CLOSE_ONLY))
@@ -154,7 +166,7 @@ def main() -> int:
     os.environ.update(r.environment(gw_env))
     sys.path.insert(0, str(ROOT / "backend"))
     margin_rate = asyncio.run(top_leverage())  # so the margin of a bought option is its full premium
-    print(f"Options: 300 points each side of the ATM, nearest expiry, buy only.  (margin rate {margin_rate})")
+    print(f"Options: 300 points each side of the ATM, nearest expiry, buy only.")
     chains: dict = {}
     ever: dict = {}
     try:  # strikes already streaming earlier today keep streaming after a restart
