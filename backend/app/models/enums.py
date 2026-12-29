@@ -56,6 +56,7 @@ class AssetClass(StrEnum):
     COMMODITY = "COMMODITY"
     CRYPTO = "CRYPTO"
     STOCK = "STOCK"
+    OPTION = "OPTION"
 
 
 class MarginCalcMode(StrEnum):
@@ -73,6 +74,7 @@ class SwapMode(StrEnum):
 
 class SymbolTradeMode(StrEnum):
     FULL = "FULL"
+    LONG_ONLY = "LONG_ONLY"  # clients may open BUY positions only (options); closing is always allowed
     CLOSE_ONLY = "CLOSE_ONLY"
     DISABLED = "DISABLED"
 

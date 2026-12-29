@@ -154,6 +154,32 @@ async def run(args: argparse.Namespace) -> None:
         except Exception as e:  # noqa: BLE001
             print(f"could not switch contracts live ({e}); restart the feed")
 
+    options_file = SAVED.parent / "kite_options.json"
+    seen_opts = {"mtime": 0.0}
+
+    def pick_up_options() -> None:
+        """Subscribe to the option strikes that 'Options.cmd' keeps up to date (infra\\kite_options.json)."""
+        try:
+            m = options_file.stat().st_mtime
+            if m == seen_opts["mtime"]:
+                return
+            seen_opts["mtime"] = m
+            wanted = {int(t): sym for sym, t in orjson.loads(options_file.read_bytes()).items()}
+        except (OSError, ValueError):
+            return
+        new = [t for t in wanted if t not in names]
+        names.update({t: wanted[t] for t in new})
+        if not new:
+            return
+        tokens[:] = list(names)
+        if state["connected"]:
+            try:
+                ticker.subscribe(new)
+                ticker.set_mode(ticker.MODE_FULL, new)
+            except Exception as e:  # noqa: BLE001
+                print(f"could not add option strikes live ({e}); restart the feed")
+        print(f"Feeding {len(new)} new option strikes ({len(wanted)} in all)")
+
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue(maxsize=5000)
     state = {"connected": False}
@@ -174,6 +200,7 @@ async def run(args: argparse.Namespace) -> None:
         print(f"Kite feed closed: {code} {reason}")
 
     ticker.on_ticks, ticker.on_connect, ticker.on_close = on_ticks, on_connect, on_close
+    pick_up_options()
     ticker.connect(threaded=True)  # auto-reconnects on its own
 
     tls = ssl.create_default_context(cafile=args.cafile) if args.tls else None
@@ -216,6 +243,7 @@ async def run(args: argparse.Namespace) -> None:
                 now = time.monotonic()
                 roll_if_new_day()
                 if now - last_hb >= 1:
+                    pick_up_options()
                     # Quiet-but-live shares: re-send the unchanged quote (refresh=1) so they don't go STALE.
                     for sym, it in last.items():
                         if 1 <= now - last_at[sym] < 30:

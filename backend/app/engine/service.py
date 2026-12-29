@@ -501,8 +501,10 @@ class TradingEngine:
 
         if (denied := self._client_may_trade(ctx)) is not None:
             raise self._fail(order, *denied, status=403)
-        if ctx.inst.trade_mode != SymbolTradeMode.FULL:
+        if ctx.inst.trade_mode not in (SymbolTradeMode.FULL, SymbolTradeMode.LONG_ONLY):
             raise self._fail(order, "TRADE_MODE", f"{ctx.inst.symbol} is {ctx.inst.trade_mode.value.lower()}")
+        if ctx.inst.trade_mode == SymbolTradeMode.LONG_ONLY and side_of(req.order_type) != Side.BUY:
+            raise self._fail(order, "BUY_ONLY", f"{ctx.inst.symbol} can only be bought (to open a position)", status=403)
         if not await self._market_open(s, ctx):
             raise self._fail(order, "MARKET_CLOSED", f"{ctx.inst.symbol} is outside its trading session")
         if (bad := validate_volume(req.volume, ctx.spec)) is not None:

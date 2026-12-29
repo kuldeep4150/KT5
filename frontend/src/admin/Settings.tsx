@@ -12,7 +12,7 @@ const select = (key: string, label: string, options: string[]): Field => ({ key,
 
 const SYMBOL_FIELDS: Field[] = [
   int("spread_markup_points", "Spread markup (points)"), int("min_spread_points", "Minimum spread (points)"),
-  select("trade_mode", "Trade mode", ["FULL", "CLOSE_ONLY", "DISABLED"]), bool("is_active", "Active"),
+  select("trade_mode", "Trade mode", ["FULL", "LONG_ONLY", "CLOSE_ONLY", "DISABLED"]), bool("is_active", "Active"),
   dec("volume_min", "Min qty"), dec("volume_max", "Max qty"), dec("volume_step", "Qty step"), dec("margin_rate", "Margin rate"),
   int("stops_level_points", "Stops level (points)"), int("freeze_level_points", "Freeze level (points)"),
   int("max_deviation_points", "Default max deviation"), select("swap_mode", "Swap mode", ["POINTS", "MONEY_PER_LOT", "DISABLED"]),
@@ -79,7 +79,7 @@ function Editor({ title, fields, row, warning, onSave, onClose, whole = false, e
 }
 
 const CATEGORIES: [string, string][] = [
-  ["FOREX", "Forex"], ["METAL", "Metals"], ["INDEX", "Indices"], ["COMMODITY", "Commodities"], ["CRYPTO", "Crypto"], ["STOCK", "Stocks"],
+  ["FOREX", "Forex"], ["METAL", "Metals"], ["INDEX", "Indices"], ["COMMODITY", "Commodities"], ["CRYPTO", "Crypto"], ["STOCK", "Stocks"], ["OPTION", "Options"],
 ];
 const MODES = ["FULL", "CLOSE_ONLY", "DISABLED"] as const;
 const MODE_HELP: Record<string, string> = {

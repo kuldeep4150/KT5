@@ -52,7 +52,9 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
   const symbols = useMarket((s) => s.symbols);
   const q = useMarket((s) => s.quotes[symbol]);
   const openOrder = useUi((s) => s.openOrder);
-  const side = useUi((s) => s.orderSide);
+  const buyOnly = spec.trade_mode === "LONG_ONLY"; // options: clients can only buy
+  const chosenSide = useUi((s) => s.orderSide);
+  const side = buyOnly ? "BUY" : chosenSide;
   const lots = useUi((s) => s.lots);
   const setLots = useUi((s) => s.setLots);
   const { place, login, busy, state } = useTrading();
@@ -106,7 +108,7 @@ function OrderForm({ symbol, spec }: { symbol: string; spec: Spec }) {
       <div className="space-y-3">
         <div className={`flex flex-wrap items-center gap-2 rounded border p-2 ${side === "BUY" ? "border-buy/40 bg-buy/10" : "border-sell/40 bg-sell/10"}`}>
           <div role="group" aria-label="Side" className="flex w-44 rounded bg-panel p-0.5">
-            {(["BUY", "SELL"] as const).map((s) => (
+            {(buyOnly ? (["BUY"] as const) : (["BUY", "SELL"] as const)).map((s) => (
               <button key={s} type="button" aria-pressed={side === s} onClick={() => openOrder(symbol, s)}
                 className={segment(side === s) + (side === s ? ` ${s === "BUY" ? "bg-buy" : "bg-sell"} text-white` : "")}>
                 {s === "BUY" ? "Buy" : "Sell"}
