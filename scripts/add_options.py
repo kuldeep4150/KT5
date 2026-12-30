@@ -20,7 +20,7 @@ import os
 import re
 import sys
 import time
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -49,7 +49,7 @@ def pick(kite, chains: dict, name: str, exchange: str, spot: float, step: int):
         chains[exchange] = kite.instruments(exchange)
     today = date.today()
     rows = [i for i in chains[exchange]
-            if i["name"] == name and i["instrument_type"] in ("CE", "PE") and i["expiry"] >= today]
+            if i["name"] == name and i["instrument_type"] in ("CE", "PE") and i["expiry"] > today + timedelta(days=1)]  # the day before an expiry, move on to the next one
     if not rows:
         return None, [], []
     expiry = min(i["expiry"] for i in rows)
@@ -139,11 +139,13 @@ def cycle(kite, chains: dict, ever: dict, margin_rate: Decimal) -> None:
         for i in rows:
             sym = i["tradingsymbol"]
             keep_open.add(sym)
-            ever[sym] = int(i["instrument_token"])
+            ever[sym] = {"t": int(i["instrument_token"]), "e": i["expiry"].isoformat()}
             plan.append({"source": sym, "lot": Decimal(str(i["lot_size"])), "tick": Decimal(str(i["tick_size"])),
                          "name": f"{name} {expiry:%d %b %Y} {int(i['strike'])} {i['instrument_type']}"})
         atm = int(round(spot / step)) * step
         print(f"  {name}: spot {spot:.2f}  ATM {atm}  expiry {expiry:%d %b}  {len(rows)} contracts")
+    for sym in [k for k, v in ever.items() if v["e"] < date.today().isoformat()]:
+        del ever[sym]  # expired: stop streaming
     if not plan:
         return
     added, live = asyncio.run(apply(plan, keep_open, margin_rate))
@@ -172,13 +174,14 @@ def main() -> int:
     try:  # strikes already streaming earlier today keep streaming after a restart
         f = ROOT / "infra" / "kite_options.json"
         if f.is_file() and time.strftime("%Y-%m-%d", time.localtime(f.stat().st_mtime)) == date.today().isoformat():
-            ever = json.loads(f.read_text())
+            ever = {k: (v if isinstance(v, dict) else {"t": v, "e": date.today().isoformat()})
+                    for k, v in json.loads(f.read_text()).items()}
     except (OSError, ValueError):
         ever = {}
     day = date.today()
     while True:
-        if date.today() != day:  # new day: reload the contract lists, forget old strikes
-            day, chains, ever = date.today(), {}, {}
+        if date.today() != day:  # new day: reload the contract lists
+            day, chains = date.today(), {}  # strikes still held keep streaming until they expire
         print(time.strftime("%H:%M:%S"))
         try:
             cycle(kite, chains, ever, margin_rate)

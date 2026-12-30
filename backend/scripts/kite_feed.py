@@ -164,7 +164,8 @@ async def run(args: argparse.Namespace) -> None:
             if m == seen_opts["mtime"]:
                 return
             seen_opts["mtime"] = m
-            wanted = {int(t): sym for sym, t in orjson.loads(options_file.read_bytes()).items()}
+            wanted = {int(t["t"] if isinstance(t, dict) else t): sym
+                      for sym, t in orjson.loads(options_file.read_bytes()).items()}
         except (OSError, ValueError):
             return
         new = [t for t in wanted if t not in names]
