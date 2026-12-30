@@ -58,12 +58,12 @@ def pick(kite, chains: dict, name: str, exchange: str, spot: float, step: int):
     return expiry, [i for i in same if int(i["strike"]) in strikes], same
 
 
-async def apply(plan: list[dict], keep_open: set[str], margin_rate: Decimal) -> tuple[int, int]:
+async def apply(plan: list[dict], keep_open: set[str], streaming: set[str], margin_rate: Decimal) -> tuple[int, int]:
     from sqlalchemy import select, update
 
     from app.db.session import SessionLocal, engine
     from app.models import Instrument
-    from app.models.enums import AssetClass, MarginCalcMode, SwapMode, SymbolTradeMode
+    from app.models.enums import AssetClass, MarginCalcMode, OrderState, SwapMode, SymbolTradeMode
 
     added = 0
     try:
@@ -98,6 +98,16 @@ async def apply(plan: list[dict], keep_open: set[str], margin_rate: Decimal) -> 
                 for i in oids:
                     if (g, i) not in have_t:
                         s.add(LeverageTier(group_id=g, instrument_id=i, notional_from_usd=Decimal(0), max_leverage=1))
+            # expired strikes disappear from the platform (unless a client still holds one or has an order on it)
+            from app.models import Order, Position
+            busy = set((await s.scalars(select(Position.instrument_id))).all())
+            busy |= set((await s.scalars(select(Order.instrument_id).where(Order.state == OrderState.PLACED))).all())
+            old = (await s.scalars(select(Instrument).where(
+                Instrument.asset_class == AssetClass.OPTION, Instrument.is_active.is_(True),
+                Instrument.source_symbol.not_in(streaming)))).all()
+            for inst in old:
+                if inst.id not in busy:
+                    inst.is_active = False
             # in range -> buy only; everything else that is an option -> close only
             await s.execute(update(Instrument).where(Instrument.asset_class == AssetClass.OPTION)
                             .values(trade_mode=SymbolTradeMode.CLOSE_ONLY))
@@ -148,7 +158,7 @@ def cycle(kite, chains: dict, ever: dict, margin_rate: Decimal) -> None:
         del ever[sym]  # expired: stop streaming
     if not plan:
         return
-    added, live = asyncio.run(apply(plan, keep_open, margin_rate))
+    added, live = asyncio.run(apply(plan, keep_open, set(ever), margin_rate))
     # the feed streams every strike added today (so old strikes that clients hold keep their prices)
     (ROOT / "infra" / "kite_options.json").write_text(json.dumps(ever))
     print(f"  {added} new strikes added; {live} open for buying; {len(ever)} streaming.")
